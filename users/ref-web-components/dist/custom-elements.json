@@ -520,6 +520,14 @@
               }
             },
             {
+              "kind": "field",
+              "name": "isListVisible",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Is the list of suggestions displayed ?"
+            },
+            {
               "kind": "method",
               "name": "handleInput",
               "parameters": [
@@ -937,6 +945,14 @@
                 "name": "SuggestionSelectionMixin",
                 "module": "src/mixins/suggestion-selection.ts"
               }
+            },
+            {
+              "kind": "field",
+              "name": "hasVisibleSuggestions",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Are suggestions displayed ?\nThey are when the input is focused, the value is not empty and there are suggestions"
             },
             {
               "kind": "method",
@@ -10587,6 +10603,12 @@
     {
       "kind": "javascript-module",
       "path": "src/test/search-results_test.ts",
+      "declarations": [],
+      "exports": []
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/test/suggestions-a11y_test.ts",
       "declarations": [],
       "exports": []
     },
