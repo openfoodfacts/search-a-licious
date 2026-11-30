@@ -9927,6 +9927,12 @@
     },
     {
       "kind": "javascript-module",
+      "path": "src/test/localization_test.ts",
+      "declarations": [],
+      "exports": []
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/test/search-bar_test.ts",
       "declarations": [],
       "exports": []
