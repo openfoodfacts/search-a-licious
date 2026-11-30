@@ -641,6 +641,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#building-a-scatter-chart-across-search-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a scatter chart across search results
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1535,6 +1546,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#building-a-scatter-chart-across-search-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a scatter chart across search results
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1911,6 +1933,43 @@ For a chocolate bar graded E, with <code>data/config/openfoodfacts.yml</code>:</
 (<code>en:chocolates</code> is closer than <code>en:snacks</code>).
 The filters are normal queries, so you can add <code>AND NOT brands:...</code>
 to leave out the brand of the product.</p>
+<h3 id="building-a-scatter-chart-across-search-results">Building a scatter chart across search results<a class="headerlink" href="#building-a-scatter-chart-across-search-results" title="Permanent link">#</a></h3>
+<p>Use <code>/chart</code> when you want a scatter plot across matching products. A scatter chart
+requested through <code>/search</code> uses the hits on that page only.</p>
+<p>With the Open Food Facts index configuration, this request plots sugars against
+fiber for up to 100 products matching the text query <code>breakfast cereals</code>,
+ordered from most to least scanned:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>--get<span class="w"> </span><span class="s1">'http://127.0.0.1:8000/chart'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'q=breakfast cereals'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'charts=nutriments.sugars_100g:nutriments.fiber_100g'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'sort_by=-unique_scans_n'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'max_entries=100'</span>
+</code></pre></div>
+<p>For POST requests, put the same axes in a JSON array of chart objects:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span><span class="s1">'http://127.0.0.1:8000/chart'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--header<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data<span class="w"> </span><span class="s1">'{</span>
+<span class="s1">    "q": "breakfast cereals",</span>
+<span class="s1">    "charts": [</span>
+<span class="s1">      {"x": "nutriments.sugars_100g", "y": "nutriments.fiber_100g"}</span>
+<span class="s1">    ],</span>
+<span class="s1">    "sort_by": "-unique_scans_n",</span>
+<span class="s1">    "max_entries": 100</span>
+<span class="s1">  }'</span>
+</code></pre></div>
+<p>Read the Vega specification at
+<code>charts["nutriments.sugars_100g:nutriments.fiber_100g"]</code>. Its
+<code>data[0].values</code> contains the plotted points. Vega point keys replace dots with
+<code>__</code>, for example <code>nutriments__sugars_100g</code>. The <code>hits</code> array is empty.
+Pass the specification to a <a href="https://vega.github.io/vega/usage/">Vega renderer</a>
+to display the chart.</p>
+<p>The server filters out products that do not have a complete pair of axis
+values for any requested chart before applying the sorted <code>max_entries</code> cap.
+The default is 1,000 and the limit is 10,000. If you request several charts
+together, they share that cap
+and a product can appear on some charts but not others. For the number of
+points on one chart, use the length of its <code>data[0].values</code> array rather than
+the response's <code>count</code>.</p>
 <h2 id="creating-a-search-page-using-web-components">Creating a search Page using web components<a class="headerlink" href="#creating-a-search-page-using-web-components" title="Permanent link">#</a></h2>
 <p>Now that we have played around with the API,
 we might want to create a search page to let users do their own search in a visual way.</p>
