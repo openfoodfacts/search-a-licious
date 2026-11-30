@@ -3733,7 +3733,10 @@
             {
               "kind": "field",
               "name": "isTermsLoading",
-              "default": "{}",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -3747,6 +3750,18 @@
               },
               "default": "'/'",
               "attribute": "base-url",
+              "inheritedFrom": {
+                "name": "SearchaliciousTermsMixin",
+                "module": "src/mixins/suggestions-ctl.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "termsFuzziness",
+              "type": {
+                "text": "number | undefined"
+              },
+              "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default.",
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -5999,11 +6014,22 @@
               "kind": "field",
               "name": "fuzziness",
               "type": {
-                "text": "number"
+                "text": "number | undefined"
               },
-              "default": "2",
-              "description": "Fuzziness level for suggestions",
+              "description": "Fuzziness level for suggestions (0, 1 or 2).\n\nIt is sent to the API only when set: by default there is no fuzziness.",
               "attribute": "fuzziness"
+            },
+            {
+              "kind": "field",
+              "name": "termsFuzziness",
+              "type": {
+                "text": "number | undefined"
+              },
+              "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default.",
+              "inheritedFrom": {
+                "name": "SearchaliciousTermsMixin",
+                "module": "src/mixins/suggestions-ctl.ts"
+              }
             },
             {
               "kind": "field",
@@ -6123,7 +6149,10 @@
             {
               "kind": "field",
               "name": "isTermsLoading",
-              "default": "{}",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -6287,10 +6316,9 @@
             {
               "name": "fuzziness",
               "type": {
-                "text": "number"
+                "text": "number | undefined"
               },
-              "default": "2",
-              "description": "Fuzziness level for suggestions",
+              "description": "Fuzziness level for suggestions (0, 1 or 2).\n\nIt is sent to the API only when set: by default there is no fuzziness.",
               "fieldName": "fuzziness"
             },
             {
@@ -9606,7 +9634,10 @@
             {
               "kind": "field",
               "name": "isTermsLoading",
-              "default": "{}"
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false"
             },
             {
               "kind": "field",
@@ -9624,6 +9655,14 @@
                 "text": "string"
               },
               "description": "langs to get suggestion from.\n\nMust be implementetd in  child class"
+            },
+            {
+              "kind": "field",
+              "name": "termsFuzziness",
+              "type": {
+                "text": "number | undefined"
+              },
+              "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default."
             },
             {
               "kind": "method",
@@ -10548,6 +10587,12 @@
     {
       "kind": "javascript-module",
       "path": "src/test/search-results_test.ts",
+      "declarations": [],
+      "exports": []
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/test/suggestions-ctl_test.ts",
       "declarations": [],
       "exports": []
     },
