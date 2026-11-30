@@ -37,6 +37,7 @@ from app.taxonomy import iter_taxonomies
 from app.taxonomy_es import check_synonyms_sets_size, refresh_synonyms
 from app.utils import connection, get_logger, load_class_object_from_string
 from app.utils.io import jsonl_iter
+from app.utils.str_utils import normalize_for_matching
 
 logger = get_logger(__name__)
 
@@ -419,6 +420,16 @@ def gen_documents(
         yield document_dict
 
 
+def normalize_synonyms(synonyms: list[str], lang: str) -> list[str]:
+    """Return the normalized forms of synonyms, without empty or repeated ones
+
+    :param synonyms: the synonyms of a taxonomy entry in a language
+    :param lang: this language
+    """
+    normalized = (normalize_for_matching(synonym, lang) for synonym in synonyms)
+    return list(dict.fromkeys(filter(None, normalized)))
+
+
 def gen_taxonomy_documents(
     config: IndexConfig, next_index: str, supported_langs: set[str]
 ):
@@ -473,6 +484,10 @@ def gen_taxonomy_documents(
                             "input": lang_synonyms,
                             "weight": max(100 - len(node.id), 0),
                         }
+                        for lang, lang_synonyms in synonyms_list.items()
+                    },
+                    "synonyms_normalized": {
+                        lang: normalize_synonyms(lang_synonyms, lang)
                         for lang, lang_synonyms in synonyms_list.items()
                     },
                 },
