@@ -16,11 +16,12 @@ from app.config import Config, IndexConfig
 from app.exceptions import TransientFetcherError
 from app.updates import (
     UpdatesStateRecorder,
+    WaitingStreams,
     index_result_and_track_event,
     is_retryable_error,
     retry_delay,
     run_update_daemon,
-    wait_for_start_position,
+    wait_for_start_positions,
 )
 
 # A daemon that consumes a finite list of updates stops itself (see
@@ -608,7 +609,9 @@ def test_run_update_daemon_waits_for_empty_index_to_be_populated(
     redis_client_mock.set.assert_not_called()
 
 
-def test_wait_for_start_position_waits_until_the_index_is_populated():
+def test_wait_for_start_position_waits_until_the_index_is_populated(
+    default_global_config: Config,
+):
     """The position is only derived once the index has a document"""
     redis_client_mock = MagicMock()
     redis_client_mock.get.return_value = None
@@ -620,16 +623,14 @@ def test_wait_for_start_position_waits_until_the_index_is_populated():
         patch("app.updates.get_last_indexed_timestamp_ms", timestamp_mock),
         patch("app.updates.retry_delay", MagicMock(return_value=0)),
     ):
-        start_id = wait_for_start_position(
+        positions = wait_for_start_positions(
             redis_client_mock,
             MagicMock(),
-            "product_updates_off",
-            "openfoodfacts",
-            "last_modified_t",
+            {"product_updates_off": default_global_config.indices["off"]},
             stop_event,
         )
 
-    assert start_id == "1629878400999-0"
+    assert positions == {"product_updates_off": "1629878400999-0"}
     assert timestamp_mock.call_count == 3
     # the checkpoint is persisted once the position is known
     redis_client_mock.set.assert_called_once_with(
@@ -638,7 +639,7 @@ def test_wait_for_start_position_waits_until_the_index_is_populated():
     )
 
 
-def test_wait_for_start_position_stops_waiting():
+def test_wait_for_start_position_stops_waiting(default_global_config: Config):
     """A stop request interrupts the wait for the index"""
     redis_client_mock = MagicMock()
     redis_client_mock.get.return_value = None
@@ -648,37 +649,163 @@ def test_wait_for_start_position_stops_waiting():
     with patch(
         "app.updates.get_last_indexed_timestamp_ms", MagicMock(return_value=None)
     ):
-        start_id = wait_for_start_position(
+        positions = wait_for_start_positions(
             redis_client_mock,
             MagicMock(),
-            "product_updates_off",
-            "openfoodfacts",
-            "last_modified_t",
+            {"product_updates_off": default_global_config.indices["off"]},
             stop_event,
         )
 
-    assert start_id is None
+    assert positions is None
     redis_client_mock.set.assert_not_called()
 
 
-def test_wait_for_start_position_resumes_from_checkpoint():
+def test_wait_for_start_position_resumes_from_checkpoint(
+    default_global_config: Config,
+):
     """An existing checkpoint is used without querying the index"""
     redis_client_mock = MagicMock()
     redis_client_mock.get.return_value = "1629878399999-0"
     timestamp_mock = MagicMock()
 
     with patch("app.updates.get_last_indexed_timestamp_ms", timestamp_mock):
-        start_id = wait_for_start_position(
+        positions = wait_for_start_positions(
             redis_client_mock,
             MagicMock(),
-            "product_updates_off",
-            "openfoodfacts",
-            "last_modified_t",
+            {"product_updates_off": default_global_config.indices["off"]},
             threading.Event(),
         )
 
-    assert start_id == "1629878399999-0"
+    assert positions == {"product_updates_off": "1629878399999-0"}
     timestamp_mock.assert_not_called()
+
+
+def with_second_index(config: Config) -> Config:
+    """Return the configuration with a second index, fed by its own stream"""
+    off = config.indices["off"]
+    flavour = off.model_copy(
+        deep=True,
+        update={
+            "index": off.index.model_copy(update={"name": "flavour"}),
+            "redis_stream_name": "product_updates_flavour",
+        },
+    )
+    return Config(indices={"off": off, "flavour": flavour}, default_index="off")
+
+
+def test_run_update_daemon_reads_all_streams(default_global_config: Config):
+    """Each stream feeds its own index, and has its own checkpoint"""
+    config = with_second_index(default_global_config)
+    off_config = config.indices["off"]
+    connection_mock, es_client_mock, redis_client_mock = make_daemon_mocks(
+        off_config, []
+    )
+    updates = [
+        (
+            "product_updates_off",
+            1629878400000,
+            "1629878400000-0",
+            FetcherResult(status=FetcherStatus.FOUND, document={"code": "1"}),
+        ),
+        (
+            "product_updates_flavour",
+            1629878400001,
+            "1629878400001-0",
+            FetcherResult(status=FetcherStatus.FOUND, document={"code": "2"}),
+        ),
+    ]
+
+    run_daemon_for_test(config, off_config, updates, connection_mock=connection_mock)
+
+    assert [
+        (c.kwargs["index"], c.kwargs["id"]) for c in es_client_mock.index.call_args_list
+    ] == [("openfoodfacts", "1"), ("flavour", "2")]
+    assert [c.args for c in redis_client_mock.set.call_args_list] == [
+        (
+            "searchalicious:checkpoint:product_updates_off:openfoodfacts",
+            "1629878400000-0",
+        ),
+        (
+            "searchalicious:checkpoint:product_updates_flavour:flavour",
+            "1629878400001-0",
+        ),
+    ]
+
+
+def test_run_update_daemon_reads_a_stream_once_its_index_is_populated(
+    default_global_config: Config,
+):
+    """An empty index does not delay the others, and is read once populated"""
+    config = with_second_index(default_global_config)
+    connection_mock, _, redis_client_mock = make_daemon_mocks(config.indices["off"], [])
+    # only the first index has a checkpoint
+    redis_client_mock.get.side_effect = lambda key: (
+        None if key.endswith(":flavour") else "1629878399999-0"
+    )
+    # empty at startup, still empty at the first check, then imported
+    timestamp_mock = MagicMock(side_effect=[None, None, 1629878400999])
+    reads: list[dict[str, str]] = []
+    STOP_EVENTS.clear()
+
+    def xread(streams, **kwargs):
+        reads.append(dict(streams))
+        if len(streams) == 2:
+            STOP_EVENTS[-1].set()
+        return []
+
+    redis_client_mock.xread.side_effect = xread
+
+    with (
+        patch("app.updates.connection", connection_mock),
+        patch("app.updates.load_document_fetcher", MagicMock()),
+        patch("app.updates.get_last_indexed_timestamp_ms", timestamp_mock),
+        patch("app.updates._install_signal_handlers", _install_stop_after_first_read),
+        patch("app.updates.retry_delay", MagicMock(return_value=0)),
+    ):
+        run_with_timeout(run_update_daemon, config)
+
+    # read alone while the second index is empty, then with it
+    assert reads == [
+        {"product_updates_off": "1629878399999-0"},
+        {"product_updates_off": "1629878399999-0"},
+        {
+            "product_updates_off": "1629878399999-0",
+            "product_updates_flavour": "1629878400999-0",
+        },
+    ]
+    state_keys = {c.args[0] for c in redis_client_mock.hset.mock_calls if c.args}
+    assert state_keys == {
+        "searchalicious:updates_state:product_updates_off:openfoodfacts",
+        "searchalicious:updates_state:product_updates_flavour:flavour",
+    }
+
+
+def test_waiting_streams_are_checked_with_a_backoff(default_global_config: Config):
+    """A stream that is not ready is not checked after each read"""
+    waiting = {"product_updates_off": default_global_config.indices["off"]}
+    clock = FakeClock()
+    waiting_streams = WaitingStreams(clock=clock)
+    get_positions = MagicMock(return_value={})
+
+    with (
+        patch("app.updates.get_start_positions", get_positions),
+        patch("app.updates.retry_delay", lambda attempt: 10 * (attempt + 1)),
+    ):
+        # too early, until the first delay has elapsed
+        assert waiting_streams.find_ready(MagicMock(), MagicMock(), waiting) == {}
+        clock.now += 9
+        waiting_streams.find_ready(MagicMock(), MagicMock(), waiting)
+        get_positions.assert_not_called()
+        clock.now += 1
+        waiting_streams.find_ready(MagicMock(), MagicMock(), waiting)
+        assert get_positions.call_count == 1
+        # the next check waits longer
+        clock.now += 19
+        waiting_streams.find_ready(MagicMock(), MagicMock(), waiting)
+        assert get_positions.call_count == 1
+        clock.now += 1
+        waiting_streams.find_ready(MagicMock(), MagicMock(), waiting)
+        assert get_positions.call_count == 2
 
 
 def test_run_update_daemon_restarts_reader_after_redis_error(

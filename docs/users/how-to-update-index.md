@@ -40,13 +40,25 @@ docker-compose up -d updater
 
 This will continuously fetch updates from the event stream, and update the index accordingly.
 
+### Several indexes
+
+One daemon keeps all your indexes up to date. Give each index its own
+`redis_stream_name` (two indexes can not share a stream). An index without one
+receives no continuous update.
+
+An index that is still empty, and has no checkpoint yet, does not delay the others:
+its stream is read once the index has been imported (this is checked about every minute).
+
+The streams have no priority over each other. While an event can not be processed
+because of a temporary error, the daemon retries it before going on with any stream.
+
 ### Update daemon checkpoints
 
 The daemon records its position in the event stream in Redis, after each handled event:
 
 * the key is `searchalicious:checkpoint:<stream name>:<index name>`,
   where the index name is the index (alias) the events are written to
-  (the same stream used for two indexes has therefore two checkpoints) ;
+  (each stream has therefore its own checkpoint) ;
 * the value is the Redis stream ID of the last handled event.
 
 When the daemon restarts (deployment, crash, Elasticsearch or Redis outage),
@@ -60,10 +72,10 @@ to compute the ID the [redis stream](./ref-config/searchalicious-config-schema.h
 (this is why `last_modified_field_name` must be a timestamp,
 and the redis stream IDs must be time based)
 
-Hence, the index must be populated before the daemon can start.
+Hence, an index must be populated before its stream can be read.
 **If the index is empty, the daemon waits for it to be filled** (by an import),
 checking regularly, instead of skipping the events published until then.
-It processes no event until the index has at least one document.
+It processes no event of that stream until the index has at least one document.
 
 A successful import (`import` command, unless `--skip-updates` is used)
 moves the checkpoint to the most recent imported document,

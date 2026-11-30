@@ -262,6 +262,7 @@ def get_new_updates(
     stop_event: threading.Event | None = None,
     on_batch_end: Callable[[], None] | None = None,
     on_batch_read: Callable[[str, list[tuple[str, dict]]], None] | None = None,
+    restart_requested: Callable[[], bool] | None = None,
 ) -> Iterator[tuple[str, int | None, str, FetcherResult | None]]:
     """Reads new updates from Redis Stream, starting from the given positions.
 
@@ -291,6 +292,9 @@ def get_new_updates(
     :param on_batch_read: if provided, called each time a batch coming from a
         single ``xread`` has been read (before processing the entries).
         with the stream name and the list of read entries.
+    :param restart_requested: if provided, called after ``on_batch_end``; the
+        generator returns when it returns True, so that the caller can build a
+        new one (e.g. to read more streams).
     :yield: a tuple containing the stream name, the timestamp (in
         milliseconds), the stream ID and the document.
         In case the document is not to be processed,
@@ -345,6 +349,8 @@ def get_new_updates(
 
         if on_batch_end is not None:
             on_batch_end()
+        if restart_requested is not None and restart_requested():
+            return
 
 
 def get_document_dict(
