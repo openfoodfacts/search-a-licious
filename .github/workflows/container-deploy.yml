@@ -113,7 +113,7 @@ jobs:
             # Go to repository directory
             cd ${{ matrix.env }}
 
-            # Fetch newest commits (in case it wasn't freshly cloned)
+            # Fetch the commit to deploy (in case it wasn't freshly cloned)
             git fetch --depth 1 origin ${{ github.sha }}
 
             # Checkout current commit SHA
