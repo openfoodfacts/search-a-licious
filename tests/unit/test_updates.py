@@ -939,6 +939,8 @@ def test_retry_delay():
         assert retry_delay(2) == 4.0
         # capped
         assert retry_delay(20) == 60.0
+        # an index can stay empty, or a service be down, for a very long time
+        assert retry_delay(10_000) == 60.0
     # jitter is applied in both directions and never negative
     with patch("app.updates.random.uniform", MagicMock(return_value=0.2)):
         assert retry_delay(0) == 1.2

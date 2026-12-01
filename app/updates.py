@@ -223,7 +223,9 @@ def retry_delay(attempt: int) -> float:
     :param attempt: the number of retries already performed (0 for the first)
     :return: the delay in seconds
     """
-    delay = min(RETRY_INITIAL_DELAY * (2**attempt), RETRY_MAX_DELAY)
+    # the exponent is bounded: after about a thousand attempts, ``2**attempt``
+    # is too large to be multiplied by a float
+    delay = min(RETRY_INITIAL_DELAY * (2 ** min(attempt, 30)), RETRY_MAX_DELAY)
     jitter = delay * RETRY_JITTER
     return max(0.0, delay + random.uniform(-jitter, jitter))
 
