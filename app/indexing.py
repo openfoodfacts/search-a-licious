@@ -475,13 +475,16 @@ def generate_taxonomy_mapping_object(config: IndexConfig) -> Mapping:
             },
         ),
     )
-    # the synonyms in a normalized form, to match inside them
+    # the synonyms in a normalized form, to match inside them.
+    # Only regexp queries read it, so no doc values (nothing sorts or
+    # aggregates on it)
     mapping.field(
         "synonyms_normalized",
         dsl_field.Object(
             dynamic=False,
             properties={
-                lang: dsl_field.Keyword(required=False) for lang in supported_langs
+                lang: dsl_field.Keyword(required=False, doc_values=False)
+                for lang in supported_langs
             },
         ),
     )

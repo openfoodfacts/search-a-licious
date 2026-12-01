@@ -287,7 +287,10 @@ MAX_CONTAINS_QUERY_LENGTH = 250
 
 
 def _escape_regexp(value: str) -> str:
-    """Escape the characters having a meaning in an Elasticsearch regexp"""
+    """Escape the characters having a meaning in an Elasticsearch regexp
+
+    The input is normalized before, which already turns all of them into `-`.
+    This is a safety net, in case the normalization changes."""
     return re.sub(r'([.?+*|{}\[\]()"\\])', r"\\\1", value)
 
 
