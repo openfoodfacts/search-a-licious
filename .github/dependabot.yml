@@ -6,7 +6,7 @@
 version: 2
 updates:
   - package-ecosystem: docker
-    directory: "/"
+    directories: ["/", "/frontend"]
     schedule:
       interval: daily
     open-pull-requests-limit: 30
