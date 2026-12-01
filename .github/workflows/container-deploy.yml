@@ -18,6 +18,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: github.repository == 'openfoodfacts/search-a-licious'
     strategy:
       matrix:
@@ -28,11 +29,11 @@ jobs:
     steps:
       - name: Set common variables
         run: |
-          echo "SSH_PROXY_HOST=ovh1.openfoodfacts.org" >> $GITHUB_ENV
           echo "SSH_USERNAME=off" >> $GITHUB_ENV
       - name: Set various variable for staging (net) deployment
         if: matrix.env == 'off-search-net'
         run: |
+          echo "SSH_PROXY_HOST=ovh1.openfoodfacts.org" >> $GITHUB_ENV
           echo "SSH_HOST=10.1.0.200" >> $GITHUB_ENV
           # this is the network shared with Product Opener,
           # in staging Product Opener is deployed on the same VM
@@ -42,6 +43,7 @@ jobs:
       - name: Set various variable for production deployment
         if: matrix.env == 'off-search-org'
         run: |
+          echo "SSH_PROXY_HOST=ovh2.openfoodfacts.org" >> $GITHUB_ENV
           echo "SSH_HOST=10.1.0.201" >> $GITHUB_ENV
           # this is the network shared with Product Opener,
           # in production Product Opener is deployed on a
@@ -112,7 +114,7 @@ jobs:
             cd ${{ matrix.env }}
 
             # Fetch newest commits (in case it wasn't freshly cloned)
-            git fetch --depth 1
+            git fetch --depth 1 origin ${{ github.sha }}
 
             # Checkout current commit SHA
             git checkout -qf ${{ github.sha }}
@@ -238,5 +240,5 @@ jobs:
         with:
           apiHost: https://grafana.openfoodfacts.org
           apiToken: ${{ secrets.GRAFANA_API_TOKEN }}
-          text: <a href="https://github.com/${{github.repository}}/actions/runs/${{github.run_id}}">Deployment ${{ steps.livecheck.outcome }} on ${{ matrix.env }}</a>
-          tags: type:deployment,origin:github,status:${{ steps.livecheck.outcome }},repo:${{ github.repository }},sha:${{ github.sha }},app:robotoff,env:${{ matrix.env }}
+          text: <a href="https://github.com/${{github.repository}}/actions/runs/${{github.run_id}}">Deployment ${{ job.status }} on ${{ matrix.env }}</a>
+          tags: type:deployment,origin:github,status:${{ job.status }},repo:${{ github.repository }},sha:${{ github.sha }},app:search-a-licious,env:${{ matrix.env }}
