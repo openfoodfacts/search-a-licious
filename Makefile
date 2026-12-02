@@ -182,23 +182,23 @@ sync-scripts:
 # max time to wait for Elasticsearch, in seconds
 ES_WAIT_SECONDS ?= 300
 
-# wait until Elasticsearch answers and the cluster is at least yellow
-# (a single node with replicas is yellow, never green)
+# wait until the Elasticsearch cluster has finished starting: green, or yellow
+# if some replicas are not assigned. The compose healthcheck is not enough,
+# it also passes while the cluster is red.
 wait-es:
 	@echo "🔎 Waiting for Elasticsearch (up to ${ES_WAIT_SECONDS}s) …"
 	@if [ -z "$$(${DOCKER_COMPOSE} ps -q es01)" ]; then \
 		echo "es01 is not running"; \
 		exit 1; \
 	fi; \
-	waited=0; \
-	until ${DOCKER_COMPOSE} exec -T es01 curl -fsS -u elastic:elastic "localhost:9200/_cat/health?h=status" 2>/dev/null | grep -qE '^(green|yellow)'; do \
-		if [ $$waited -ge ${ES_WAIT_SECONDS} ]; then \
+	start=$$(date +%s); \
+	until ${DOCKER_COMPOSE} exec -T es01 curl -fsS --max-time 10 -u elastic:elastic "localhost:9200/_cat/health?h=status" 2>/dev/null | grep -qE '^(green|yellow)'; do \
+		if [ $$(($$(date +%s) - start)) -ge ${ES_WAIT_SECONDS} ]; then \
 			echo "Elasticsearch is not ready after ${ES_WAIT_SECONDS}s"; \
 			exit 1; \
 		fi; \
 		echo "Elasticsearch is not ready yet, waiting …"; \
 		sleep 5; \
-		waited=$$((waited + 5)); \
 	done; \
 	echo "Elasticsearch is ready"
 
