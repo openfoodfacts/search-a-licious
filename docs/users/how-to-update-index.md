@@ -49,8 +49,36 @@ receives no continuous update.
 An index that is still empty, and has no checkpoint yet, does not delay the others:
 its stream is read once the index has been imported (this is checked about every minute).
 
-The streams have no priority over each other. While an event can not be processed
-because of a temporary error, the daemon retries it before going on with any stream.
+While an event can not be processed because of a temporary error, the daemon
+waits before retrying, and reads no stream during that time.
+
+### Several streams and priorities
+
+An index can have more streams than `redis_stream_name`, for instance one for
+bulk updates, that must not delay the other updates:
+
+```yaml
+redis_stream_name: product_updates
+redis_streams:
+  - name: product_updates_bulk
+    priority: 1
+```
+
+`0`, the default, is the highest priority, and the one of `redis_stream_name`.
+A stream is read only when all the streams with a smaller number, of any index,
+have no event to process. So:
+
+* an update published while a stream of lower priority is being processed waits
+  at most for the batch in progress (up to 100 events of each stream in it) ;
+* a stream of lower priority is not read at all as long as the ones of higher
+  priority keep having events.
+
+As an event of lower priority can be processed after a more recent one, it should
+only tell which document changed. The document is then fetched in its current state,
+but an event removing a document by itself (like `"action": "deleted"` for
+Open Food Facts) is applied even if the document has been created again since.
+
+An import applies the updates of all the streams of the index to the new one.
 
 ### Update daemon checkpoints
 

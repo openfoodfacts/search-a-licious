@@ -526,7 +526,8 @@ def reset_checkpoint_after_import(
     :param es_client: the Elasticsearch client
     :param config: the index configuration used for the import
     """
-    if config.redis_stream_name is None:
+    stream_names = [name for name, _ in config.redis_stream_priorities()]
+    if not stream_names:
         logger.info("Redis updates are disabled for index %s", config.index.name)
         return
     try:
@@ -546,15 +547,14 @@ def reset_checkpoint_after_import(
             / 1000
             * 2
         )
-        set_checkpoint(
-            redis_client, config.redis_stream_name, config.index.name, stream_id
-        )
-        logger.info(
-            "Update checkpoint for stream %s and index %s set to %s",
-            config.redis_stream_name,
-            config.index.name,
-            stream_id,
-        )
+        for stream_name in stream_names:
+            set_checkpoint(redis_client, stream_name, config.index.name, stream_id)
+            logger.info(
+                "Update checkpoint for stream %s and index %s set to %s",
+                stream_name,
+                config.index.name,
+                stream_id,
+            )
     except Exception as exc:
         logger.warning("Could not reset the update checkpoint: %s", exc)
 
@@ -653,6 +653,7 @@ def _consume_streams(
     state_recorders: dict[str, UpdatesStateRecorder],
     min_ids: dict[str, str] | None,
     stop_event: threading.Event,
+    priorities: dict[str, int],
 ) -> None:
     """Read the streams and track the events until a stop is requested.
 
@@ -676,6 +677,7 @@ def _consume_streams(
         completed when another stream starts to be read
     :param min_ids: the stream ID to start reading from, for each read stream
     :param stop_event: the event requesting a clean stop
+    :param priorities: the priority of each stream, 0 being the highest
     """
     waiting_streams = WaitingStreams()
 
@@ -738,6 +740,7 @@ def _consume_streams(
                 on_batch_end=flush_state_if_due,
                 on_batch_read=track_pending_entries,
                 restart_requested=read_ready_streams,
+                priorities=priorities,
             )
             for stream_name, _, stream_id, result in new_updates_iterator:
                 recorder = state_recorders[stream_name]
@@ -796,8 +799,9 @@ def run_update_daemon(config: Config) -> None:
 
     This daemon listens to the Redis streams containing information about
     updated documents, fetches the full document and indexes it in
-    Elasticsearch. Each index with a ``redis_stream_name`` has its own stream,
-    and a single daemon reads them all.
+    Elasticsearch. Each index has its own streams (``redis_stream_name`` and
+    ``redis_streams``), and a single daemon reads them all, a stream of lower
+    priority being read only when the ones of higher priority are empty.
 
     Its position in the stream is persisted in Redis (see
     :mod:`app.checkpoints`) after each handled event, so that a restart resumes
@@ -832,10 +836,11 @@ def run_update_daemon(config: Config) -> None:
     document_fetchers: dict[str, BaseDocumentFetcher] = {}
     id_field_names: dict[str, str] = {}
     stream_index_configs: dict[str, IndexConfig] = {}
+    priorities: dict[str, int] = {}
 
     for index_config in config.indices.values():
-        stream_name = index_config.redis_stream_name
-        if stream_name is not None:
+        for stream_name, priority in index_config.redis_stream_priorities():
+            priorities[stream_name] = priority
             processors[stream_name] = DocumentProcessor(index_config)
             document_fetchers[stream_name] = load_document_fetcher(index_config)
             id_field_names[stream_name] = index_config.index.id_field_name
@@ -867,6 +872,7 @@ def run_update_daemon(config: Config) -> None:
         state_recorders,
         min_ids,
         stop_event,
+        priorities,
     )
 
     # Flush the state one last time without throttling

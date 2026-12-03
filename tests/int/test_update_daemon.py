@@ -19,7 +19,7 @@ from app.checkpoints import (
     stream_id_from_timestamp_ms,
     updates_state_key,
 )
-from app.config import Config
+from app.config import Config, RedisStreamConfig
 from app.config import settings as app_settings
 
 STREAM_NAME = "product_updates_off"
@@ -451,6 +451,7 @@ def test_update_daemon_waits_for_empty_index_to_be_populated(
 
 FLAVOUR_STREAM_NAME = "product_updates_flavour"
 FLAVOUR_INDEX_NAME = "test_off_flavour"
+BULK_STREAM_NAME = "product_updates_off_bulk"
 
 
 @pytest.fixture
@@ -481,6 +482,73 @@ def two_indexes_config(test_off_config, es_connection, redis_client):
         default_index="test_off",
     )
     _clean()
+
+
+def test_update_daemon_reads_streams_by_priority(
+    test_off_config, es_connection, redis_client, stop_events, synonyms_created
+):
+    """A bulk stream of the same index is read once the main stream is empty,
+    even if its events are older"""
+    from tests.cli_utils import runner_invoke
+
+    result = runner_invoke(
+        "import", "/opt/search/tests/int/data/test_off_data.jsonl", "--skip-updates"
+    )
+    assert result.exit_code == 0
+    # the bulk stream is first, so that only the priority makes it come last
+    off = test_off_config.indices["test_off"].model_copy(
+        update={
+            "redis_stream_name": None,
+            "redis_streams": [
+                RedisStreamConfig(name=BULK_STREAM_NAME, priority=1),
+                RedisStreamConfig(name=STREAM_NAME),
+            ],
+        }
+    )
+    config = Config(indices={"test_off": off}, default_index="test_off")
+    bulk_keys = (
+        BULK_STREAM_NAME,
+        checkpoint_key(BULK_STREAM_NAME, INDEX_NAME),
+        updates_state_key(BULK_STREAM_NAME, INDEX_NAME),
+    )
+    _reset_stream(redis_client)
+    redis_client.delete(*bulk_keys)
+    bulk_id = _index_stream_id(es_connection, offset_ms=1000)
+    main_id = _index_stream_id(es_connection, offset_ms=2000)
+    redis_client.xadd(
+        BULK_STREAM_NAME, _document("10000000000020", 1700000020), id=bulk_id
+    )
+    redis_client.xadd(STREAM_NAME, _document("10000000000021", 1700000021), id=main_id)
+
+    indexed: list[str] = []
+    real_index = es_connection.index
+
+    def recording_index(*args, **kwargs):
+        indexed.append(kwargs["id"])
+        return real_index(*args, **kwargs)
+
+    try:
+        # the daemon runs in a thread, with its own client: give it this one
+        with (
+            patch.object(es_connection, "index", side_effect=recording_index),
+            patch.object(
+                app_updates.connection, "get_es_client", return_value=es_connection
+            ),
+        ):
+            _run_daemon_until(
+                config,
+                lambda: (
+                    get_checkpoint(redis_client, BULK_STREAM_NAME, INDEX_NAME)
+                    == bulk_id
+                    and get_checkpoint(redis_client, STREAM_NAME, INDEX_NAME) == main_id
+                ),
+                "daemon did not process both streams",
+                stop_events,
+            )
+    finally:
+        redis_client.delete(*bulk_keys)
+
+    assert indexed == ["10000000000021", "10000000000020"]
 
 
 def test_update_daemon_updates_several_indexes(

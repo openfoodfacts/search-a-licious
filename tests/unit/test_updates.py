@@ -12,7 +12,7 @@ from elasticsearch import NotFoundError
 
 from app._import import BaseDocumentFetcher
 from app._types import FetcherResult, FetcherStatus
-from app.config import Config, IndexConfig
+from app.config import Config, IndexConfig, RedisStreamConfig
 from app.exceptions import TransientFetcherError
 from app.updates import (
     UpdatesStateRecorder,
@@ -1111,3 +1111,32 @@ def test_get_new_updates_calls_on_batch_end():
     )
 
     assert stop_event.is_set()
+
+
+def test_run_update_daemon_reads_every_stream_with_its_priority(
+    default_global_config: Config,
+):
+    off = default_global_config.indices["off"].model_copy(
+        update={"redis_streams": [RedisStreamConfig(name="bulk", priority=1)]}
+    )
+    config = Config(indices={"off": off}, default_index="off")
+    connection_mock, _, _ = make_daemon_mocks(off, [])
+    stop_events: list[threading.Event] = []
+    calls: list[tuple] = []
+
+    def reader(redis_client, stream_names, **kwargs):
+        calls.append((stream_names, kwargs["priorities"]))
+        stop_events[-1].set()
+        return iter([])
+
+    with (
+        patch("app.updates.connection", connection_mock),
+        patch("app.updates.load_document_fetcher"),
+        patch("app.updates.get_new_updates", reader),
+        patch("app.updates._install_signal_handlers", stop_events.append),
+    ):
+        run_with_timeout(run_update_daemon, config)
+
+    assert calls == [
+        (["product_updates_off", "bulk"], {"product_updates_off": 0, "bulk": 1})
+    ]

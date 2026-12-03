@@ -87,9 +87,9 @@ def test_updates_state():
             socket_connect_timeout=5, socket_timeout=5
         )
         streams = [
-            _updates_state_for(redis_client, index_config.redis_stream_name, index_name)
+            _updates_state_for(redis_client, stream_name, index_name)
             for index_name, index_config in config.indices.items()
-            if index_config.redis_stream_name is not None
+            for stream_name, _ in index_config.redis_stream_priorities()
         ]
     except Exception:
         # never fail: this check is informational

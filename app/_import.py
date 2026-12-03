@@ -8,6 +8,7 @@ stream during an import, and the reader of the event stream itself
 
 import abc
 import collections
+import itertools
 import math
 import threading
 from datetime import datetime
@@ -263,6 +264,7 @@ def get_new_updates(
     on_batch_end: Callable[[], None] | None = None,
     on_batch_read: Callable[[str, list[tuple[str, dict]]], None] | None = None,
     restart_requested: Callable[[], bool] | None = None,
+    priorities: dict[str, int] | None = None,
 ) -> Iterator[tuple[str, int | None, str, FetcherResult | None]]:
     """Reads new updates from Redis Stream, starting from the given positions.
 
@@ -295,6 +297,11 @@ def get_new_updates(
     :param restart_requested: if provided, called after ``on_batch_end``; the
         generator returns when it returns True, so that the caller can build a
         new one (e.g. to read more streams).
+    :param priorities: the priority of each stream, 0 (the default) being the
+        highest. A batch only holds events of the highest priority that has
+        some, so a stream waits while a stream of higher priority has events.
+        The position of each stream should then be given in ``min_ids``, as the
+        events left aside are read again from it.
     :yield: a tuple containing the stream name, the timestamp (in
         milliseconds), the stream ID and the document.
         In case the document is not to be processed,
@@ -319,6 +326,18 @@ def get_new_updates(
         # The response is a list of tuples (stream_name, batch).
         # It is empty when the block timeout expired without any new event.
         response = cast(List[Tuple[str, List[Tuple[str, dict]]]], raw_response)
+
+        if priorities and response:
+            # XREAD returns the events of every stream that has some: only keep
+            # the ones of the highest priority (the smallest number). The cursor
+            # of the other streams does not move, so their events are read again
+            # once there is nothing more important.
+            highest = min(priorities.get(name, 0) for name, _ in response)
+            response = [
+                (name, batch)
+                for name, batch in response
+                if priorities.get(name, 0) == highest
+            ]
 
         for stream_name, batch in response:
             if on_batch_read is not None:
@@ -641,7 +660,8 @@ def get_redis_updates(es_client: Elasticsearch, index: str, config: IndexConfig)
     :param config: the index configuration to use
     :return: the number of errors encountered
     """
-    if config.redis_stream_name is None:
+    stream_names = [name for name, _ in config.redis_stream_priorities()]
+    if not stream_names:
         logger.info(f"Redis updates are disabled for index {index}")
         return 0
 
@@ -667,14 +687,20 @@ def get_redis_updates(es_client: Elasticsearch, index: str, config: IndexConfig)
     document_gen_errors: list[Exception] = []
     for success, info in parallel_bulk(
         es_client,
-        get_redis_products(
-            config.redis_stream_name,
-            processor,
-            fetcher,
-            index,
-            id_field_name,
-            last_updated_timestamp_ms,
-            document_gen_errors,
+        # every stream of the index, whatever its priority
+        itertools.chain(
+            *[
+                get_redis_products(
+                    stream_name,
+                    processor,
+                    fetcher,
+                    index,
+                    id_field_name,
+                    last_updated_timestamp_ms,
+                    document_gen_errors,
+                )
+                for stream_name in stream_names
+            ]
         ),
         # a product created then deleted after the dump is absent from the index
         ignore_status=404,
