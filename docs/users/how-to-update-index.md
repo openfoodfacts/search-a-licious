@@ -40,6 +40,10 @@ docker-compose up -d updater
 
 This will continuously fetch updates from the event stream, and update the index accordingly.
 
+For Open Food Facts, the stream is `product_updates`, which Product Opener uses for
+the products of all types. An event with a `product_type` other than `food` removes
+the product from the index, without fetching it.
+
 ### Update daemon checkpoints
 
 The daemon records its position in the event stream in Redis, after each handled event:
@@ -101,7 +105,7 @@ It is reported by the `/health` API endpoint, in the `update-daemon-state` check
     "streams": [
       {
         "index": "off",
-        "stream": "product_updates_off",
+        "stream": "product_updates",
         "last_read_id": "1762775912345-0",
         "last_message_timestamp_ms": 1762775912345,
         "last_message_age_seconds": 12.4,
