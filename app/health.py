@@ -91,12 +91,12 @@ def test_updates_state():
         streams = [
             _updates_state_for(
                 redis_client,
-                index_config.redis_stream_name,
+                stream_name,
                 index_id,
                 index_config.index.name,
             )
             for index_id, index_config in config.indices.items()
-            if index_config.redis_stream_name is not None
+            for stream_name, _ in index_config.redis_stream_priorities()
         ]
     except Exception:
         # never fail: this check is informational
