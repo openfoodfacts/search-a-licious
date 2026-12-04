@@ -211,9 +211,9 @@ def test_run_update_daemon_ignores_removal_of_absent_document(
 ):
     off_config: IndexConfig = default_global_config.indices["off"]
     es_client_mock = MagicMock()
-    # status not_found is important it means it's a document 404, not a missing index
+    # result not_found is important it means it's a document 404, not a missing index
     es_client_mock.delete.side_effect = NotFoundError(
-        "not found", api_meta_response(404), {"status": "not_found"}
+        "not found", api_meta_response(404), {"_id": "1", "result": "not_found"}
     )
     connection_mock, _, redis_client_mock = make_daemon_mocks(off_config, [])
     connection_mock.get_es_client.return_value = es_client_mock
@@ -781,7 +781,7 @@ def test_is_retryable_error():
     # NotFoundError and ConflictError are subclasses
     # of ApiError but must notbe retried if it's for a document
     assert not is_retryable_error(
-        NotFoundError("not found", api_meta_response(404), {"status": "not_found"})
+        NotFoundError("not found", api_meta_response(404), {"result": "not_found"})
     )
     # but retried if it's a missing index
     assert is_retryable_error(

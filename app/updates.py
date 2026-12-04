@@ -168,6 +168,18 @@ class UpdatesStateRecorder:
         self._last_write = self.clock()
 
 
+def is_absent_document(exc: NotFoundError) -> bool:
+    """Tell whether the error is the removal of a document that is not in the index.
+
+    Elasticsearch then answers with `{"result": "not_found", ...}`, while a
+    missing index gives an `error`.
+
+    :param exc: the error raised by the removal
+    :return: True if there was nothing to remove
+    """
+    return isinstance(exc.body, dict) and exc.body.get("result") == "not_found"
+
+
 def is_retryable_error(exc: Exception) -> bool:
     """Tell whether an error is transient and the operation should be retried.
 
@@ -182,11 +194,8 @@ def is_retryable_error(exc: Exception) -> bool:
     if isinstance(exc, TransientFetcherError):
         return True
     if isinstance(exc, NotFoundError):
-        # document is already absent from the index, nothing to do
-        is_document_level_exc = (
-            "error" not in exc.body and exc.body.get("status") == "not_found"
-        )
-        return not is_document_level_exc
+        # retrying will not make a document to remove appear
+        return not is_absent_document(exc)
     if isinstance(exc, (NotFoundError, ConflictError)):
         # Document-level errors: retrying the same request will not help.
         return False
@@ -259,7 +268,7 @@ def process_event(
         try:
             es_client.delete(index=index_name, id=_id)
         except NotFoundError as e:
-            if "error" not in e.body and e.body.get("status") == "not_found":
+            if is_absent_document(e):
                 # document is already absent from the index, nothing to do
                 logger.info("Document %s to remove is not in the index", _id)
             else:
