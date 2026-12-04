@@ -42,7 +42,8 @@ This will continuously fetch updates from the event stream, and update the index
 
 For Open Food Facts, the stream is `product_updates`, which Product Opener uses for
 the products of all types. An event naming a `product_type` other than `food` removes
-the product from the index, without fetching it. An event with no type is fetched.
+the product from the index, without fetching it. An event with no type is handled
+as a food one.
 
 ### Update daemon checkpoints
 
