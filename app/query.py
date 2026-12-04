@@ -1,3 +1,5 @@
+import re
+
 import elastic_transport
 import elasticsearch
 import luqum.exceptions
@@ -278,6 +280,101 @@ def build_completion_query(
     # (`source` returns a new query, it does not change this one)
     query = query.source(fields=["id", "taxonomy_name", "name"])
     return query
+
+
+# Elasticsearch refuses a regular expression longer than 1000 characters,
+# and no taxonomy entry is worth searching with such a long input
+MAX_CONTAINS_QUERY_LENGTH = 250
+
+
+def _escape_regexp(value: str) -> str:
+    """Escape the characters having a meaning in an Elasticsearch regexp
+
+    The input is normalized before, which already turns all of them into `-`.
+    This is a safety net, in case the normalization changes."""
+    return re.sub(r'([.?+*|{}\[\]()"\\])', r"\\\1", value)
+
+
+def contains_patterns(query_id: str) -> dict[str_utils.MatchType, str]:
+    """The regular expressions matching a synonym, for each kind of match
+
+    An Elasticsearch regexp must match the whole value.
+
+    :param query_id: the normalized input of the user
+    :return: the regexp of each kind of match
+    """
+    escaped = _escape_regexp(query_id)
+    patterns = {
+        str_utils.MatchType.START: f"{escaped}.*",
+        str_utils.MatchType.INSIDE: f".*{escaped}.*",
+    }
+    words = query_id.split("-")
+    # with a single word, it is the same as "inside"
+    if len(words) > 1:
+        in_order = ".*".join(_escape_regexp(word) for word in words)
+        patterns[str_utils.MatchType.WORDS] = f".*{in_order}.*"
+    return patterns
+
+
+def build_contains_completion_query(
+    q: str,
+    taxonomy_names: list[str],
+    langs: list[str],
+    size: int,
+    config: IndexConfig,
+):
+    """Build the query of an autocomplete matching inside the synonyms
+
+    This matches like the suggestions of Product Opener: first the entries with
+    a synonym starting with the input, then those containing it, then those
+    containing its words in order.
+
+    :param q: the user autocomplete query
+    :param taxonomy_names: a list of taxonomies we want to search in
+    :param langs: the languages we want search in, the first one is used to
+        sort the entries by name
+    :param size: number of results to return
+    :param config: the index configuration to use
+    :return: the built Query
+    """
+    clauses = []
+    for lang in langs:
+        query_id = str_utils.normalize_for_matching(q, lang)
+        if not query_id or len(query_id) > MAX_CONTAINS_QUERY_LENGTH:
+            continue
+        for match_type, pattern in contains_patterns(query_id).items():
+            regexp = {"value": pattern, "flags": "NONE"}
+            clauses.append(
+                Q(
+                    "constant_score",
+                    filter=Q("regexp", **{f"synonyms_normalized.{lang}": regexp}),
+                    boost=int(match_type),
+                )
+            )
+    # the score is the one of the best match, whatever the language
+    match = Q("dis_max", queries=clauses) if clauses else Q("match_none")
+    return (
+        Search(index=config.taxonomy.index.name)
+        .query(
+            Q("bool", must=[match], filter=[Q("terms", taxonomy_name=taxonomy_names)])
+        )
+        .sort(
+            "_score",
+            {
+                f"name.{langs[0]}": {
+                    "order": "asc",
+                    "missing": "_last",
+                    "unmapped_type": "keyword",
+                }
+            },
+            "id",
+            "taxonomy_name",
+        )
+        .source(
+            ["id", "taxonomy_name", "name", *(f"synonyms.{lang}" for lang in langs)]
+        )
+        .extra(size=min(max(size, 0), 10_000))
+    )
 
 
 def execute_query(

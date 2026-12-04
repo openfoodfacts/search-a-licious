@@ -1,8 +1,9 @@
 import json
 import logging
 from contextlib import contextmanager
+from inspect import cleandoc as cd_
 from pathlib import Path
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 import elastic_transport
 import elasticsearch
@@ -27,8 +28,11 @@ from app._types import (
 )
 from app.config import settings
 from app.middleware import CatchAllErrorsMiddleware
-from app.postprocessing import process_taxonomy_completion_response
-from app.query import build_completion_query
+from app.postprocessing import (
+    process_contains_completion_response,
+    process_taxonomy_completion_response,
+)
+from app.query import build_completion_query, build_contains_completion_query
 from app.utils import connection, get_logger, init_sentry
 from app.validations import check_index_id_is_defined
 
@@ -269,20 +273,47 @@ def taxonomy_autocomplete(
         Query(description="Fuzziness level to use, default to no fuzziness."),
     ] = None,
     index_id: Annotated[str | None, CommonParametersQuery.index_id] = None,
+    match: Annotated[
+        Literal["prefix", "contains"],
+        Query(
+            description=cd_(
+                """How the synonyms are matched. `prefix` (default) finds the entries
+                with a synonym starting with `q`. `contains` matches like the
+                suggestions of Product Opener: synonyms starting with `q`, then
+                containing it, then containing its words in order (`choc bis` finds
+                "Chocolate biscuits"). It can not be used with `fuzziness`.
+                """
+            )
+        ),
+    ] = "prefix",
 ):
     """API endpoint for autocompletion using taxonomies"""
     global_config = config.get_config()
     check_index_id_is_defined_or_400(index_id, global_config)
     index_id, index_config = global_config.get_index_config(index_id)
     taxonomy_names_list = taxonomy_names.split(",")
-    query = build_completion_query(
-        q=q,
-        taxonomy_names=taxonomy_names_list,
-        langs=langs.split(","),
-        size=size,
-        config=index_config,
-        fuzziness=fuzziness,
-    )
+    if match == "contains":
+        if fuzziness is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="fuzziness can not be used with match=contains",
+            )
+        query = build_contains_completion_query(
+            q=q,
+            taxonomy_names=taxonomy_names_list,
+            langs=langs.split(","),
+            size=size,
+            config=index_config,
+        )
+    else:
+        query = build_completion_query(
+            q=q,
+            taxonomy_names=taxonomy_names_list,
+            langs=langs.split(","),
+            size=size,
+            config=index_config,
+            fuzziness=fuzziness,
+        )
     with es_errors_as_http_errors():
         try:
             es_response = query.execute()
@@ -292,9 +323,14 @@ def taxonomy_autocomplete(
                 detail="taxonomy index not found, taxonomies need to be imported first",
             ) from e
 
-    response = process_taxonomy_completion_response(
-        es_response, q, langs.split(","), size=size
-    )
+    if match == "contains":
+        response = process_contains_completion_response(
+            es_response, q, langs.split(",")
+        )
+    else:
+        response = process_taxonomy_completion_response(
+            es_response, q, langs.split(","), size=size
+        )
 
     return {
         **response,

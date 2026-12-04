@@ -3,6 +3,7 @@ from elasticsearch_dsl.response import Response
 from app._types import JSONType
 from app.config import IndexConfig
 from app.utils import load_class_object_from_string
+from app.utils.str_utils import MatchType, match_type, normalize_for_matching
 
 
 class BaseResultProcessor:
@@ -108,3 +109,48 @@ def process_taxonomy_completion_response(
     options = sorted(options, key=lambda option: option["score"], reverse=True)
     output["options"] = options if size is None else options[:size]
     return output
+
+
+def _matched_synonym(synonyms: JSONType, query_ids: dict[str, str]) -> str:
+    """Return the synonym that matches the input the best
+
+    With equal matches, the first language and then the first synonym win (the
+    name of the entry is the first synonym).
+
+    :param synonyms: the synonyms of the entry, as stored in Elasticsearch
+    :param query_ids: the normalized input, for each language asked
+    """
+    best_type, best_synonym = MatchType.NONE, ""
+    for lang, query_id in query_ids.items():
+        for synonym in synonyms.get(lang, {}).get("input", []):
+            found = match_type(normalize_for_matching(synonym, lang), query_id)
+            if found > best_type:
+                best_type, best_synonym = found, synonym
+    return best_synonym
+
+
+def process_contains_completion_response(
+    response: Response, input: str, langs: list[str]
+) -> JSONType:
+    """Build the answer of an autocomplete matching inside the synonyms
+
+    :param response: the response of Elasticsearch, already sorted
+    :param input: the text the user typed
+    :param langs: the languages asked, the first one gives the name
+    """
+    query_ids = {lang: normalize_for_matching(input, lang) for lang in langs}
+    options = []
+    for hit in response.hits:
+        source = hit.to_dict()
+        options.append(
+            {
+                "id": source["id"],
+                # Elasticsearch does not tell which synonym matched
+                "text": _matched_synonym(source.get("synonyms", {}), query_ids),
+                "name": source.get("name", {}).get(langs[0], ""),
+                "score": hit.meta.score,
+                "input": input,
+                "taxonomy_name": source["taxonomy_name"],
+            }
+        )
+    return {"took": response.took, "timed_out": response.timed_out, "options": options}
