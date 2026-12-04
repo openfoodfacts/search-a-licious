@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.1.1](https://github.com/openfoodfacts/search-a-licious/compare/v2.1.0...v2.1.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **autocomplete:** keep the _source filter of the completion query ([#598](https://github.com/openfoodfacts/search-a-licious/issues/598)) ([98d4119](https://github.com/openfoodfacts/search-a-licious/commit/98d411944ccaa9d5ae261e4471213418e4320584))
+* **ci:** deploy the exact commit and report the real status ([#608](https://github.com/openfoodfacts/search-a-licious/issues/608)) ([00c2926](https://github.com/openfoodfacts/search-a-licious/commit/00c29266df65c2bdc778ce7f04e643351f5d4382))
+* **ci:** wait for Elasticsearch before syncing the scripts ([#620](https://github.com/openfoodfacts/search-a-licious/issues/620)) ([eef151b](https://github.com/openfoodfacts/search-a-licious/commit/eef151bdc2e0dc77220cd91c21aba1fb62365e2f))
+* **frontend:** encode autocomplete requests and handle their failures ([#531](https://github.com/openfoodfacts/search-a-licious/issues/531)) ([286c464](https://github.com/openfoodfacts/search-a-licious/commit/286c4644967fe622cd8ea23de9ac651b419af346)), closes [#530](https://github.com/openfoodfacts/search-a-licious/issues/530)
+* **frontend:** make suggestion lists keyboard and screen reader friendly ([#532](https://github.com/openfoodfacts/search-a-licious/issues/532)) ([e3a9287](https://github.com/openfoodfacts/search-a-licious/commit/e3a92873a636795afa46f19a5eb9cc1c6efd409e))
+* **frontend:** translate remaining default texts and label pagination buttons ([#533](https://github.com/openfoodfacts/search-a-licious/issues/533)) ([2f2af07](https://github.com/openfoodfacts/search-a-licious/commit/2f2af07224318d1ff24d6dec213442535606e9ed))
+* **health:** read the updater state under the index name ([#639](https://github.com/openfoodfacts/search-a-licious/issues/639)) ([db7419b](https://github.com/openfoodfacts/search-a-licious/commit/db7419bf5d55e6b6f0982ef728b0e12abd25628a))
+* **search:** order results that tie by their id ([#589](https://github.com/openfoodfacts/search-a-licious/issues/589)) ([61b3eb9](https://github.com/openfoodfacts/search-a-licious/commit/61b3eb99a43a7d8ee40c656690873678af43c882))
+* **updates:** read the product_updates stream and keep only food products ([#641](https://github.com/openfoodfacts/search-a-licious/issues/641)) ([da5179e](https://github.com/openfoodfacts/search-a-licious/commit/da5179e10d9c049b1fa849fba69f28d9ced21f4a))
+
 ## [2.1.0](https://github.com/openfoodfacts/search-a-licious/compare/v2.0.0...v2.1.0) (2026-11-24)
 
 
