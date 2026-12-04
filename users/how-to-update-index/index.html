@@ -1190,6 +1190,10 @@ if you have another way of getting changes, but this part is up to you.</p>
 <div class="highlight"><pre><span></span><code>docker-compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>updater
 </code></pre></div></p>
 <p>This will continuously fetch updates from the event stream, and update the index accordingly.</p>
+<p>For Open Food Facts, the stream is <code>product_updates</code>, which Product Opener uses for
+the products of all types. An event naming a <code>product_type</code> other than <code>food</code> removes
+the product from the index, without fetching it. An event with no type is handled
+as a food one.</p>
 <h3 id="update-daemon-checkpoints">Update daemon checkpoints<a class="headerlink" href="#update-daemon-checkpoints" title="Permanent link">#</a></h3>
 <p>The daemon records its position in the event stream in Redis, after each handled event:</p>
 <ul>
@@ -1245,7 +1249,7 @@ affects the indexing of the events.</p>
 <span class="w">    </span><span class="nt">"streams"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">      </span><span class="p">{</span>
 <span class="w">        </span><span class="nt">"index"</span><span class="p">:</span><span class="w"> </span><span class="s2">"off"</span><span class="p">,</span>
-<span class="w">        </span><span class="nt">"stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"product_updates_off"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"product_updates"</span><span class="p">,</span>
 <span class="w">        </span><span class="nt">"last_read_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1762775912345-0"</span><span class="p">,</span>
 <span class="w">        </span><span class="nt">"last_message_timestamp_ms"</span><span class="p">:</span><span class="w"> </span><span class="mi">1762775912345</span><span class="p">,</span>
 <span class="w">        </span><span class="nt">"last_message_age_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mf">12.4</span><span class="p">,</span>
