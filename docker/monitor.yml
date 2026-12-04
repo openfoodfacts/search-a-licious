@@ -4,6 +4,8 @@ services:
     image: quay.io/prometheuscommunity/elasticsearch-exporter:latest
     command:
      - '--es.uri=http://es01:9200'
+     # without it, only the node of es.uri is exported
+     - '--es.all'
     ports:
     - 9114:9114
     depends_on:
