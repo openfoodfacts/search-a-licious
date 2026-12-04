@@ -40,6 +40,11 @@ docker-compose up -d updater
 
 This will continuously fetch updates from the event stream, and update the index accordingly.
 
+For Open Food Facts, the stream is `product_updates`, which Product Opener uses for
+the products of all types. An event naming a `product_type` other than `food` removes
+the product from the index, without fetching it. An event with no type is handled
+as a food one.
+
 ### Several indexes
 
 One daemon keeps all your indexes up to date. Give each index its own
@@ -75,8 +80,9 @@ have no event to process. So:
 
 As an event of lower priority can be processed after a more recent one, it should
 only tell which document changed. The document is then fetched in its current state,
-but an event removing a document by itself (like `"action": "deleted"` for
-Open Food Facts) is applied even if the document has been created again since.
+but an event removing a document by itself (for Open Food Facts, `"action": "deleted"`
+or another `product_type`) is applied even if the document has been created again
+since.
 
 An import applies the updates of all the streams of the index to the new one.
 
@@ -141,7 +147,7 @@ It is reported by the `/health` API endpoint, in the `update-daemon-state` check
     "streams": [
       {
         "index": "off",
-        "stream": "product_updates_off",
+        "stream": "product_updates",
         "last_read_id": "1762775912345-0",
         "last_message_timestamp_ms": 1762775912345,
         "last_message_age_seconds": 12.4,

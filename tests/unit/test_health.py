@@ -4,6 +4,7 @@ import pytest
 from elasticsearch_dsl.connections import connections
 
 from app import health
+from app.checkpoints import updates_state_key
 from app.config import Config, RedisStreamConfig
 
 
@@ -139,3 +140,18 @@ def test_updates_state_reports_every_stream(default_global_config: Config):
         ("off", "product_updates_off"),
         ("off", "bulk"),
     ]
+
+
+def test_updates_state_reads_the_key_written_by_the_daemon(
+    default_global_config: Config,
+):
+    """The daemon records its state under the index name, which can differ from
+    the ID of the index in the configuration"""
+    off = default_global_config.indices["off"]
+    assert off.index.name != "off"
+    with _patched_redis(None) as get_redis_client:
+        health.test_updates_state()
+
+    get_redis_client.return_value.hgetall.assert_called_once_with(
+        updates_state_key("product_updates_off", off.index.name)
+    )

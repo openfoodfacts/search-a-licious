@@ -39,7 +39,7 @@ def test_connect_es():
 
 
 def _updates_state_for(
-    redis_client: Any, stream_name: str, index_name: str
+    redis_client: Any, stream_name: str, index_id: str, index_name: str
 ) -> dict[str, Any]:
     """Build the reported processing state of the update daemon for a stream.
 
@@ -49,7 +49,9 @@ def _updates_state_for(
 
     :param redis_client: the Redis client
     :param stream_name: the name of the Redis stream
-    :param index_name: the name of the index (the alias)
+    :param index_id: the ID of the index in the configuration, reported
+    :param index_name: the name of the index (the alias), under which the
+        daemon records its state
     :return: a dict suitable for JSON serialization
     """
     state = get_updates_state(redis_client, stream_name, index_name)
@@ -61,7 +63,7 @@ def _updates_state_for(
         # a small clock skew must not produce a negative age
         age_seconds = round(max(0.0, time.time() - timestamp_ms / 1000), 3)
     return {
-        "index": index_name,
+        "index": index_id,
         "stream": stream_name,
         "last_read_id": last_read_id,
         "last_message_timestamp_ms": timestamp_ms,
@@ -87,8 +89,13 @@ def test_updates_state():
             socket_connect_timeout=5, socket_timeout=5
         )
         streams = [
-            _updates_state_for(redis_client, stream_name, index_name)
-            for index_name, index_config in config.indices.items()
+            _updates_state_for(
+                redis_client,
+                stream_name,
+                index_id,
+                index_config.index.name,
+            )
+            for index_id, index_config in config.indices.items()
             for stream_name, _ in index_config.redis_stream_priorities()
         ]
     except Exception:

@@ -445,7 +445,7 @@ indices:
     document_fetcher: app.openfoodfacts.DocumentFetcher
     result_processor: app.openfoodfacts.ResultProcessor
     split_separator: ','
-    redis_stream_name: product_updates_off
+    redis_stream_name: product_updates
     primary_color: "#341100"
     accent_color: "#ff8714"
     synonyms_strategy: "none"
