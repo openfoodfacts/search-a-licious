@@ -222,6 +222,10 @@ class TaxonomyPreprocessor(BaseTaxonomyPreprocessor):
 
 
 class DocumentFetcher(BaseDocumentFetcher):
+    # Product Opener publishes the updates of all its products (food, beauty,
+    # pet food…) to a single stream: this is the type of the ones to index
+    product_type = "food"
+
     def fetch_document(self, stream_name: str, item: JSONType) -> FetcherResult:
         code = item["code"]
         # a removed document must carry its id, or it can not be deleted
@@ -231,6 +235,10 @@ class DocumentFetcher(BaseDocumentFetcher):
         )
         if item.get("action") == "deleted":
             # this is a deleted product, no need to fetch
+            return removed
+        if item.get("product_type") not in (None, "", self.product_type):
+            # no need to fetch a product of another type. It is removed rather
+            # than skipped, as it may have been of our type before
             return removed
 
         url = f"{OFF_API_URL}/api/v3.3/product/{code}"
