@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from app import updates as app_updates
+from app._types import FetcherResult, FetcherStatus
 from app.checkpoints import (
     checkpoint_key,
     get_checkpoint,
@@ -241,6 +242,45 @@ def test_update_daemon_resumes_from_checkpoint(
     assert get_checkpoint(redis_client, STREAM_NAME, alias) == event_2_id
     # event 1 is still there
     assert es_connection.exists(index=alias, id="10000000000001")
+
+
+def test_update_daemon_goes_on_after_removing_an_absent_document(
+    test_off_config, es_connection, redis_client, stop_events, synonyms_created
+):
+    """Removing a document that is not in the index must not block the stream"""
+    from tests.cli_utils import runner_invoke
+    from tests.int.helpers import TestDocumentFetcher
+
+    result = runner_invoke(
+        "import", "/opt/search/tests/int/data/test_off_data.jsonl", "--skip-updates"
+    )
+    assert result.exit_code == 0
+    _reset_stream(redis_client)
+    removal_id = _index_stream_id(es_connection, offset_ms=1000)
+    next_id = _index_stream_id(es_connection, offset_ms=2000)
+    redis_client.xadd(
+        STREAM_NAME, {"code": "10000000000030", "action": "deleted"}, id=removal_id
+    )
+    redis_client.xadd(STREAM_NAME, _document("10000000000031", 1700000031), id=next_id)
+
+    def fetch_document(self, stream_name, item):
+        status = (
+            FetcherStatus.REMOVED
+            if item.get("action") == "deleted"
+            else FetcherStatus.FOUND
+        )
+        return FetcherResult(status=status, document=item)
+
+    with patch.object(TestDocumentFetcher, "fetch_document", fetch_document):
+        _run_daemon_until(
+            test_off_config,
+            lambda: get_checkpoint(redis_client, STREAM_NAME, INDEX_NAME) == next_id,
+            "the daemon stayed on the removal of an absent document",
+            stop_events,
+            timeout=30,
+        )
+
+    assert es_connection.exists(index=INDEX_NAME, id="10000000000031")
 
 
 def test_update_daemon_retries_transient_es_errors(

@@ -41,8 +41,8 @@ docker-compose up -d updater
 This will continuously fetch updates from the event stream, and update the index accordingly.
 
 For Open Food Facts, the stream is `product_updates`, which Product Opener uses for
-the products of all types. An event with a `product_type` other than `food` removes
-the product from the index, without fetching it.
+the products of all types. An event naming a `product_type` other than `food` removes
+the product from the index, without fetching it. An event with no type is fetched.
 
 ### Update daemon checkpoints
 
