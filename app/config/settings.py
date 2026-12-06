@@ -4,7 +4,7 @@ from inspect import cleandoc as cd_
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic.json_schema import GenerateJsonSchema
 from pydantic_settings import BaseSettings
 
@@ -75,6 +75,24 @@ class Settings(BaseSettings):
             )
         ),
     ] = "http://localhost:9200"
+    elasticsearch_request_timeout: Annotated[
+        float,
+        Field(
+            gt=0,
+            description=cd_(
+                """Timeout in seconds of the requests the API sends to Elasticsearch
+                (search, autocomplete, document, scripts).
+
+                A request that is not answered in this time gets a 503 error,
+                and the worker thread is free again.
+                The default is the one of the Elasticsearch client.
+
+                It does not apply to imports and to the update daemon,
+                which set their own timeouts.
+                """
+            ),
+        ),
+    ] = 10.0
     redis_host: Annotated[
         str,
         Field(
@@ -114,6 +132,15 @@ class Settings(BaseSettings):
             description="User-Agent used when fetching resources (taxonomies) or documents"
         ),
     ] = "search-a-licious"
+
+    @field_validator("config_path", mode="before")
+    @classmethod
+    def empty_config_path_is_not_set(cls, value):
+        """An empty value (like `CONFIG_PATH=` in a `.env` file)
+        means no configuration, not the current directory (`Path("")`)"""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 settings = Settings()

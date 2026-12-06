@@ -1,15 +1,17 @@
 import elastic_transport
 import elasticsearch
 import luqum.exceptions
-from elasticsearch_dsl import A, Search
+from elasticsearch_dsl import A, Q, Search
 from elasticsearch_dsl.aggs import Agg
 from luqum.elasticsearch.schema import SchemaAnalyzer
 from luqum.elasticsearch.visitor import ElasticsearchQueryBuilder
 
 from ._types import (
+    BaseSearchParameters,
+    ChartSearchParameters,
     ErrorSearchResponse,
     JSONType,
-    PostSearchParameters,
+    PostBaseSearchParameters,
     QueryAnalysis,
     SearchParameters,
     SearchResponse,
@@ -120,7 +122,7 @@ def create_aggregation_clauses(
 
 
 def build_search_query(
-    params: SearchParameters,
+    params: BaseSearchParameters,
     es_query_builder: ElasticsearchQueryBuilder,
 ) -> QueryAnalysis:
     """Build an elasticsearch_dsl Query.
@@ -150,9 +152,23 @@ def build_search_query(
     return build_es_query(analysis, params, es_query_builder)
 
 
+def _tiebreak_sort(config: IndexConfig) -> JSONType | None:
+    """Last sort key: the id field, which is unique,
+    when its type can be sorted on (Elasticsearch cannot sort on a text field).
+    """
+    field = config.fields.get(config.index.id_field_name)
+    is_sortable = field is not None and (
+        field.type.is_numeric()
+        or field.type in (FieldType.keyword, FieldType.date, FieldType.bool)
+    )
+    if field is None or not is_sortable:
+        return None
+    return {field.name: "asc"}
+
+
 def build_es_query(
     analysis: QueryAnalysis,
-    params: SearchParameters,
+    params: BaseSearchParameters,
     es_query_builder: ElasticsearchQueryBuilder,
 ) -> QueryAnalysis:
     config = params.index_config
@@ -172,21 +188,9 @@ def build_es_query(
                 "Request could not be transformed by luqum"
             ) from e
 
-    agg_fields = set(params.facets) if params.facets is not None else set()
-    if params.charts is not None:
-        agg_fields.update(
-            [
-                chart.field
-                for chart in params.charts
-                if chart.chart_type == "DistributionChart"
-            ]
-        )
-    for agg_name, agg in create_aggregation_clauses(config, agg_fields).items():
-        es_query.aggs.bucket(agg_name, agg)
-
     sort_by: JSONType | str | None = None
     if (
-        isinstance(params, PostSearchParameters)
+        isinstance(params, PostBaseSearchParameters)
         and params.uses_sort_script
         and params.sort_by is not None
     ):
@@ -195,13 +199,44 @@ def build_es_query(
         )
     else:
         sort_by = parse_sort_by_field(params.sort_by, config)
-    if sort_by is not None:
+    tiebreak = _tiebreak_sort(config)
+    if tiebreak is not None:
+        # results that tie must always come in the same order,
+        # or the same product can be on two pages and another on none.
+        # Note: a query without any scoring part would be sorted by `_doc`,
+        # which Elasticsearch does very fast, sorting on `_score` is slower.
+        es_query = es_query.sort(sort_by if sort_by is not None else "_score", tiebreak)
+    elif sort_by is not None:
         es_query = es_query.sort(sort_by)
 
-    es_query = es_query.extra(
-        size=params.page_size,
-        from_=params.page_size * (params.page - 1),
-    )
+    if isinstance(params, ChartSearchParameters):
+        # keep results that can be plotted on at least one chart
+        es_query = es_query.filter(
+            "bool",
+            should=[
+                Q("bool", filter=[Q("exists", field=c.x), Q("exists", field=c.y)])
+                for c in params.charts
+            ],
+            minimum_should_match=1,
+        )
+        fields = sorted({f for c in params.charts for f in (c.x, c.y)})
+        es_query = es_query.source(fields).extra(size=params.max_entries, from_=0)
+    elif isinstance(params, SearchParameters):
+        agg_fields = set(params.facets) if params.facets is not None else set()
+        if params.charts is not None:
+            agg_fields.update(
+                [
+                    chart.field
+                    for chart in params.charts
+                    if chart.chart_type == "DistributionChart"
+                ]
+            )
+        for agg_name, agg in create_aggregation_clauses(config, agg_fields).items():
+            es_query.aggs.bucket(agg_name, agg)
+        es_query = es_query.extra(
+            size=params.page_size,
+            from_=params.page_size * (params.page - 1),
+        )
     return analysis.clone(es_query=es_query)
 
 
@@ -240,7 +275,8 @@ def build_completion_query(
             completion=completion_clause,
         )
     # limit returned fields
-    query.source(fields=["id", "taxonomy_name", "name"])
+    # (`source` returns a new query, it does not change this one)
+    query = query.source(fields=["id", "taxonomy_name", "name"])
     return query
 
 
@@ -278,7 +314,11 @@ def execute_query(
             )
         )
         return ErrorSearchResponse(debug=debug, errors=errors)
-    except elastic_transport.ConnectionError as e:
+    except (
+        elastic_transport.ConnectionError,
+        elastic_transport.ConnectionTimeout,
+    ) as e:
+        # a timeout is not a ConnectionError for the Elasticsearch client
         errors.append(
             SearchResponseError(title="es_connection_error", description=str(e))
         )

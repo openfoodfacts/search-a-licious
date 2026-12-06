@@ -374,6 +374,68 @@ the `en:fair-trade` label would be selected, as it is an active filter.
 
 You can try and ask both facets by using `nutriscore_grade,labels_tags` as the facets parameter.
 
+### Finding alternatives to a product
+
+There is no special endpoint to suggest alternatives, but the search API already does it:
+keep the category of the product, ask for a better grade, and put the most popular first.
+For a chocolate bar graded E, with `data/config/openfoodfacts.yml`:
+
+* `q` = `categories:"en:chocolates" AND nutriscore_grade:(a OR b)`
+* `sort_by` = `-unique_scans_n` (the most scanned products first)
+* `fields` = `code,product_name,nutriscore_grade` (only what the page shows)
+
+The more precise the category, the closer the alternatives are
+(`en:chocolates` is closer than `en:snacks`).
+The filters are normal queries, so you can add `AND NOT brands:...`
+to leave out the brand of the product.
+
+### Building a scatter chart across search results
+
+Use `/chart` when you want a scatter plot across matching products. A scatter chart
+requested through `/search` uses the hits on that page only.
+
+With the Open Food Facts index configuration, this request plots sugars against
+fiber for up to 100 products matching the text query `breakfast cereals`,
+ordered from most to least scanned:
+
+```sh
+curl --get 'http://127.0.0.1:8000/chart' \
+  --data-urlencode 'q=breakfast cereals' \
+  --data-urlencode 'charts=nutriments.sugars_100g:nutriments.fiber_100g' \
+  --data-urlencode 'sort_by=-unique_scans_n' \
+  --data-urlencode 'max_entries=100'
+```
+
+For POST requests, put the same axes in a JSON array of chart objects:
+
+```sh
+curl 'http://127.0.0.1:8000/chart' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "q": "breakfast cereals",
+    "charts": [
+      {"x": "nutriments.sugars_100g", "y": "nutriments.fiber_100g"}
+    ],
+    "sort_by": "-unique_scans_n",
+    "max_entries": 100
+  }'
+```
+
+Read the Vega specification at
+`charts["nutriments.sugars_100g:nutriments.fiber_100g"]`. Its
+`data[0].values` contains the plotted points. Vega point keys replace dots with
+`__`, for example `nutriments__sugars_100g`. The `hits` array is empty.
+Pass the specification to a [Vega renderer](https://vega.github.io/vega/usage/)
+to display the chart.
+
+The server filters out products that do not have a complete pair of axis
+values for any requested chart before applying the sorted `max_entries` cap.
+The default is 1,000 and the limit is 10,000. If you request several charts
+together, they share that cap
+and a product can appear on some charts but not others. For the number of
+points on one chart, use the length of its `data[0].values` array rather than
+the response's `count`.
+
 ## Creating a search Page using web components
 
 Now that we have played around with the API,
