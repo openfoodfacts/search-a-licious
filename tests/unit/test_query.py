@@ -5,13 +5,21 @@ from typing import Any
 import pytest
 from luqum.parser import parser
 
-from app._types import JSONType, QueryAnalysis, SearchParameters
-from app.config import ANALYZER_LANG_MAPPING, Config, IndexConfig
+from app._types import (
+    JSONType,
+    PostChartSearchParameters,
+    QueryAnalysis,
+    ScatterChart,
+    SearchParameters,
+)
+from app.config import ANALYZER_LANG_MAPPING, Config, FieldType, IndexConfig
 from app.es_query_builder import FullTextQueryBuilder
 from app.exceptions import QueryAnalysisError
 from app.query import (
+    _tiebreak_sort,
     add_languages_suffix,
     boost_phrases,
+    build_completion_query,
     build_search_query,
     parse_query,
     resolve_unknown_operation,
@@ -376,3 +384,115 @@ def test_query_check_rejects_unknown_hyphenated_field(default_config: IndexConfi
     checker = QueryCheck(index_config=default_config, zeal=1)
     errors = checker.errors(parser.parse("nutriments.not-a-field_100g:[* TO 100]"))
     assert "not found in index config" in str(errors)
+
+
+def test_completion_query_only_asks_for_the_fields_it_uses(default_config: IndexConfig):
+    """`Search.source()` returns a new query: without keeping it, the whole
+    document (all synonyms in all languages) was returned for each option"""
+    query = build_completion_query(
+        "milk", ["categories"], ["en", "fr"], 5, default_config
+    )
+    body = query.to_dict()
+    assert body["_source"] == ["id", "taxonomy_name", "name"]
+    # the suggestions are still all there
+    assert set(body["suggest"]) == {"taxonomy_suggest_en", "taxonomy_suggest_fr"}
+
+
+def _sort_of(params_kwargs, default_filter_query_builder):
+    params = SearchParameters(**{"q": "milk", "langs": ["en"], **params_kwargs})
+    query = build_search_query(params, es_query_builder=default_filter_query_builder)
+    return query.es_query.to_dict().get("sort")
+
+
+@pytest.mark.parametrize(
+    "params_kwargs, expected",
+    [
+        # relevance: the score, then the id
+        ({}, ["_score", {"code": "asc"}]),
+        ({"q": None, "sort_by": "unique_scans_n"}, ["unique_scans_n", {"code": "asc"}]),
+        (
+            {"sort_by": "-unique_scans_n"},
+            [{"unique_scans_n": {"order": "desc"}}, {"code": "asc"}],
+        ),
+    ],
+)
+def test_results_are_sorted_by_id_last(
+    params_kwargs,
+    expected,
+    default_config: IndexConfig,
+    default_filter_query_builder: FullTextQueryBuilder,
+):
+    """Results that tie need a fixed order, or pages can overlap"""
+    assert _sort_of(params_kwargs, default_filter_query_builder) == expected
+
+
+@pytest.mark.parametrize(
+    "field_type, expected",
+    [
+        ("keyword", {"code": "asc"}),
+        ("integer", {"code": "asc"}),
+        ("long", {"code": "asc"}),
+        # Elasticsearch cannot sort on these
+        ("text", None),
+        ("text_lang", None),
+        ("taxonomy", None),
+        ("disabled", None),
+    ],
+)
+def test_tiebreak_sort_depends_on_the_type_of_the_id_field(
+    field_type, expected, default_config: IndexConfig
+):
+    config = default_config.model_copy(deep=True)
+    config.fields[config.index.id_field_name].type = FieldType(field_type)
+    assert _tiebreak_sort(config) == expected
+
+
+def test_build_chart_query(
+    default_config: IndexConfig,
+    default_filter_query_builder: FullTextQueryBuilder,
+):
+    charts = [
+        ScatterChart(x="nutriments.fat_100g", y="completeness"),
+        ScatterChart(x="scans_n", y="completeness"),
+    ]
+    params = PostChartSearchParameters(
+        q="milk", charts=charts, max_entries=7, sort_by="-scans_n"
+    )
+    es_query = build_search_query(
+        params, es_query_builder=default_filter_query_builder
+    )._dict_dump()["es_query"]
+    assert es_query["size"] == 7
+    assert es_query["from"] == 0
+    assert es_query["_source"] == ["completeness", "nutriments.fat_100g", "scans_n"]
+    assert "aggs" not in es_query
+    # ties are ordered by id, so the same products are kept
+    assert es_query["sort"] == [{"scans_n": {"order": "desc"}}, {"code": "asc"}]
+    should = [
+        f["bool"]["should"]
+        for f in es_query["query"]["bool"]["filter"]
+        if "should" in f.get("bool", {})
+    ]
+    assert should == [
+        [
+            {"bool": {"filter": [{"exists": {"field": x}}, {"exists": {"field": y}}]}}
+            for x, y in [
+                ("nutriments.fat_100g", "completeness"),
+                ("scans_n", "completeness"),
+            ]
+        ]
+    ]
+
+
+def test_build_chart_query_sort_script(
+    default_config: IndexConfig,
+    default_filter_query_builder: FullTextQueryBuilder,
+):
+    params = PostChartSearchParameters(
+        charts=[ScatterChart(x="scans_n", y="completeness")],
+        sort_by="personal_score",
+        sort_params={"environmental_score": 1, "nutri_score": 1, "nova_group": 1},
+    )
+    es_query = build_search_query(
+        params, es_query_builder=default_filter_query_builder
+    )._dict_dump()["es_query"]
+    assert "_script" in es_query["sort"][0]

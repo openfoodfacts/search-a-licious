@@ -199,35 +199,33 @@ class TaxonomyPreprocessor(BaseTaxonomyPreprocessor):
     def preprocess(self, taxonomy: Taxonomy, node: TaxonomyNode) -> TaxonomyNodeResult:
         """Preprocess a taxonomy node.
 
-        We add the main language, and we also have specificities for some
-        taxonomies.
+        We add the main language, and the `xx` (language independent) entries
+        to every supported language.
         """
-        if taxonomy.name == "brands":
-            # brands are all stored under the `xx` lang prefix,
-            # put them in "main lang" (or pick en, or a random one)
-            if "xx" in node.names:
-                node.names.update(main=node.names["xx"])
-            if node.synonyms and (synonyms_xx := list(node.synonyms.get("xx", []))):
-                node.synonyms.update(main=synonyms_xx)
-        else:
-            # main language is entry id prefix + eventual xx entries
-            id_lang = node.id.split(":")[0]
-            if node_names := node.names.get(id_lang):
-                node.names.update(main=node_names)
-            node.synonyms.update(main=list(node.synonyms.get(id_lang, [])))
-            # add eventual xx entries as synonyms to all languages
-            xx_name = node.names.get("xx")
-            xx_names = [xx_name] if xx_name else []
-            xx_names += node.synonyms.get("xx", [])
-            if xx_names:
-                for lang in self.config.supported_langs:
-                    node.names.setdefault(lang, xx_names[0])
-                    lang_synonyms = node.synonyms.setdefault(lang, [])
-                    lang_synonyms += xx_names
+        # main language is entry id prefix + eventual xx entries
+        # (the ids of brands start with `xx:`, they have no other language)
+        id_lang = node.id.split(":")[0]
+        if node_names := node.names.get(id_lang):
+            node.names.update(main=node_names)
+        node.synonyms.update(main=list(node.synonyms.get(id_lang, [])))
+        # add eventual xx entries as synonyms to all languages
+        xx_name = node.names.get("xx")
+        xx_names = [xx_name] if xx_name else []
+        xx_names += node.synonyms.get("xx", [])
+        xx_names = list(dict.fromkeys(xx_names))
+        if xx_names:
+            for lang in self.config.supported_langs:
+                node.names.setdefault(lang, xx_names[0])
+                lang_synonyms = node.synonyms.setdefault(lang, [])
+                lang_synonyms += [s for s in xx_names if s not in lang_synonyms]
         return TaxonomyNodeResult(status=FetcherStatus.FOUND, node=node)
 
 
 class DocumentFetcher(BaseDocumentFetcher):
+    # Product Opener publishes the updates of all its products (food, beauty,
+    # pet food…) to a single stream: this is the type of the ones to index
+    product_type = "food"
+
     def fetch_document(self, stream_name: str, item: JSONType) -> FetcherResult:
         code = item["code"]
         # a removed document must carry its id, or it can not be deleted
@@ -237,6 +235,10 @@ class DocumentFetcher(BaseDocumentFetcher):
         )
         if item.get("action") == "deleted":
             # this is a deleted product, no need to fetch
+            return removed
+        if item.get("product_type") not in (None, "", self.product_type):
+            # no need to fetch a product of another type. It is removed rather
+            # than skipped, as it may have been of our type before
             return removed
 
         url = f"{OFF_API_URL}/api/v3.3/product/{code}"

@@ -26,8 +26,10 @@ endif
 DOCKER = $(SUDO) docker
 DOCKER_COMPOSE = $(DOCKER) compose --env-file=${ENV_FILE}
 DOCKER_COMPOSE_TEST = $(SUDO) COMPOSE_PROJECT_NAME=search_test $(DOCKER_COMPOSE)
+# for integration tests we also add the services of docker/test.yml
+DOCKER_COMPOSE_TEST_INT = $(SUDO) COMPOSE_PATH_SEPARATOR=";" COMPOSE_PROJECT_NAME=search_test COMPOSE_FILE="docker-compose.yml;docker/dev.yml;docker/test.yml" $(DOCKER_COMPOSE)
 
-.PHONY: build create_external_volumes livecheck up down test test_front test_front_watch test_api import-dataset import-taxonomies sync-scripts build-translations generate-openapi check check_front check_translations lint lint_back lint_front
+.PHONY: build create_external_volumes livecheck up down test test_front test_front_watch test_api test_api_unit test_api_integration test_clean import-dataset import-taxonomies sync-scripts wait-es build-translations generate-openapi check check_front check_translations lint lint_back lint_front
 #------------#
 # Production #
 #------------#
@@ -137,9 +139,9 @@ test_api_unit:
 # you can use keep_es=1 to avoid stopping elasticsearch after tests (useful during development)
 test_api_integration:
 	@echo "🔎 Running API integration tests..."
-	${DOCKER_COMPOSE_TEST} up -d --wait es01 es02 elasticvue
-	${DOCKER_COMPOSE_TEST} run --rm api pytest ${args} tests/ --ignore=tests/unit
-	test -z "${keep_es}" && ${DOCKER_COMPOSE_TEST} stop es01 es02 elasticvue || true
+	${DOCKER_COMPOSE_TEST_INT} up -d --wait es01 es02 elasticvue redis
+	${DOCKER_COMPOSE_TEST_INT} run --rm api pytest ${args} tests/ --ignore=tests/unit
+	test -z "${keep_es}" && ${DOCKER_COMPOSE_TEST_INT} stop es01 es02 elasticvue redis || true
 
 
 test_front:
@@ -176,6 +178,29 @@ import-taxonomies:
 sync-scripts:
 	@echo "🔎 Syncing scripts …"
 	${DOCKER_COMPOSE} run --rm api python3 -m app sync-scripts
+
+# max time to wait for Elasticsearch, in seconds
+ES_WAIT_SECONDS ?= 300
+
+# wait until the Elasticsearch cluster has finished starting: green, or yellow
+# if some replicas are not assigned. The compose healthcheck is not enough,
+# it also passes while the cluster is red.
+wait-es:
+	@echo "🔎 Waiting for Elasticsearch (up to ${ES_WAIT_SECONDS}s) …"
+	@if [ -z "$$(${DOCKER_COMPOSE} ps -q es01)" ]; then \
+		echo "es01 is not running"; \
+		exit 1; \
+	fi; \
+	start=$$(date +%s); \
+	until ${DOCKER_COMPOSE} exec -T es01 curl -fsS --max-time 10 -u elastic:elastic "localhost:9200/_cat/health?h=status" 2>/dev/null | grep -qE '^(green|yellow)'; do \
+		if [ $$(($$(date +%s) - start)) -ge ${ES_WAIT_SECONDS} ]; then \
+			echo "Elasticsearch is not ready after ${ES_WAIT_SECONDS}s"; \
+			exit 1; \
+		fi; \
+		echo "Elasticsearch is not ready yet, waiting …"; \
+		sleep 5; \
+	done; \
+	echo "Elasticsearch is ready"
 
 build-translations:
 	@echo "🔎 Building translations …"

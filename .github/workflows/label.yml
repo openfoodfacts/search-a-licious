@@ -17,12 +17,13 @@ jobs:
   label:
     name: Auto-Labelling Pull Request
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
 
     steps:
-    - uses: actions/labeler@v7
+    - uses: actions/labeler@v7.0.0
       #if: github.event.pull_request.head.repo.full_name == github.repository
       with:
         repo-token: "${{ secrets.GITHUB_TOKEN }}"

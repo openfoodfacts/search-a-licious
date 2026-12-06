@@ -10,9 +10,10 @@ jobs:
   ShowAndLabelTopIssues:
     name: Display and label top issues.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
     - name: Run top issues action
-      uses: rickstaa/top-issues-action@v1
+      uses: rickstaa/top-issues-action@v1.3.101
       env:
         github_token: ${{ secrets.GITHUB_TOKEN }}
       with:
