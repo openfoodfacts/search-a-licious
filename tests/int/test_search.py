@@ -160,6 +160,23 @@ def test_search_sort_by_created_t(req_type, sample_data, test_client):
 
 
 @pytest.mark.parametrize("req_type", GET_POST)
+def test_search_date_range_with_epoch_seconds(req_type, sample_data, test_client):
+    """`last_modified_t` holds seconds and its `date_format` says so:
+    a range with an ISO date works (it matched nothing when read as milliseconds)"""
+    # last_modified_t is 2023-11-21 00:04:04 UTC plus one day per product
+    _, data = do_search(
+        test_client, req_type, {"q": "last_modified_t:[2023-11-23 TO *]"}
+    )
+    assert data["count"] == 4
+    _, data = do_search(
+        test_client,
+        req_type,
+        {"q": "last_modified_t:[2023-11-21 TO 2023-11-22]", "fields": ["code"]},
+    )
+    assert data["count"] == 2
+
+
+@pytest.mark.parametrize("req_type", GET_POST)
 @pytest.mark.parametrize("sort_by", [None, "nova_groups", "-nova_groups"])
 def test_pages_of_tied_results_do_not_overlap(
     req_type, sort_by, data_ingester, test_client
