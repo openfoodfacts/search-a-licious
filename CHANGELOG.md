@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.2](https://github.com/openfoodfacts/search-a-licious/compare/v2.1.1...v2.1.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **docker:** export the metrics of all Elasticsearch nodes ([#642](https://github.com/openfoodfacts/search-a-licious/issues/642)) ([6263ff2](https://github.com/openfoodfacts/search-a-licious/commit/6263ff2a8f84a025d227def3f8a9c5626d4eaf64))
+* **docker:** limit the memory arenas of the API ([#644](https://github.com/openfoodfacts/search-a-licious/issues/644)) ([46e5a04](https://github.com/openfoodfacts/search-a-licious/commit/46e5a049fbc0d035878f184a737403a9ddca5b47))
+
 ## [2.1.1](https://github.com/openfoodfacts/search-a-licious/compare/v2.1.0...v2.1.1) (2026-12-04)
 
 
