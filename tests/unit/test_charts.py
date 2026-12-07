@@ -132,6 +132,8 @@ def test_chart_max_entries_bounds(default_config):
 def test_chart_needs_a_chart(default_config):
     with pytest.raises(ValidationError, match="too_short"):
         PostChartSearchParameters(q="milk", charts=[])
+    with pytest.raises(ValidationError, match="too_long"):
+        PostChartSearchParameters(q="milk", charts=[SCANS_CHART] * 11)
 
 
 def test_chart_get_params_parse_charts_string(default_config):

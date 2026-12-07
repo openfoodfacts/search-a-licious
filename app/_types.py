@@ -631,8 +631,9 @@ class ChartSearchParameters(BaseSearchParameters):
         list[ScatterChart],
         Query(
             min_length=1,
+            max_length=10,
             description=cd_(
-                """The scatter charts to build, each with two numeric fields
+                """Up to 10 scatter charts to build, each with two numeric fields
                 (`x_axis_field:y_axis_field`, separated by `,` when using GET).
                 """
             ),
