@@ -206,6 +206,17 @@ def test_chart_get_params_parse_fields_string(default_config):
     assert params.fields == ["code", "product_name"]
 
 
+def test_chart_params_fields_must_be_scalar(default_config):
+    for fields, error in [
+        (["nutriments"], "Non scalar field name: nutriments"),
+        (["images"], "Non scalar field name: images"),
+        (["nutriments.fat_100g"], "Unknown field name: nutriments.fat_100g"),
+        (["code"] * 11, "too_long"),
+    ]:
+        with pytest.raises(ValidationError, match=error):
+            PostChartSearchParameters(q="milk", charts=[SCANS_CHART], fields=fields)
+
+
 def test_search_max_results_still_checked(default_config):
     with pytest.raises(ValidationError, match="Maximum number of returned results"):
         SearchParameters(q="milk", page=1001, page_size=10)

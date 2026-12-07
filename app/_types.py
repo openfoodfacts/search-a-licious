@@ -13,6 +13,7 @@ from .utils import str_utils
 from .validations import (
     check_all_values_are_fields_agg,
     check_fields_are_numeric,
+    check_fields_are_scalar,
     check_index_id_is_defined,
 )
 
@@ -655,9 +656,11 @@ class ChartSearchParameters(BaseSearchParameters):
     fields: Annotated[
         list[str] | None,
         Query(
+            max_length=10,
             description=cd_(
                 """Fields to add to each point, alongside its two values,
                 e.g. `code,product_name` to tell which product a point is.
+                Only fields holding values, not objects.
                 """
             ),
         ),
@@ -668,7 +671,7 @@ class ChartSearchParameters(BaseSearchParameters):
         """Check that the chart fields are valid."""
         errors = check_fields_are_numeric(
             self.index_id, [field for c in self.charts for field in (c.x, c.y)]
-        )
+        ) + check_fields_are_scalar(self.index_id, self.fields)
         if errors:
             raise ValueError(errors)
         return self
