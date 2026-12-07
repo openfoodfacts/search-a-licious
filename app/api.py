@@ -377,6 +377,26 @@ def robots_txt():
     return """User-agent: *\nDisallow: /"""
 
 
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    """Metrics of the update daemon, in the Prometheus text format
+
+    It uses :py:mod:`app.health`.
+    """
+    from app.health import read_updates_states, render_updates_metrics
+
+    try:
+        streams = read_updates_states()
+    except Exception:
+        # a failed scrape is itself a signal for Prometheus
+        logger.warning("metrics: could not read the update daemon state", exc_info=True)
+        return PlainTextResponse("update daemon state unavailable\n", status_code=503)
+    return PlainTextResponse(
+        render_updates_metrics(streams),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
+
 @app.get("/health")
 def healthcheck():
     """API endpoint to check the health of the application

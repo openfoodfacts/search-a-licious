@@ -72,6 +72,30 @@ def _updates_state_for(
     }
 
 
+def read_updates_states() -> list[dict[str, Any]]:
+    """Read the processing state of the update daemon, for every stream.
+
+    :return: one dict per index with a stream, see :func:`_updates_state_for`
+    :raises Exception: if the configuration or Redis can not be read
+    """
+    config = get_config()
+    # small socket timeout as it is only informational
+    # (don't clutter health check with long waits)
+    redis_client = connection.get_redis_client(
+        socket_connect_timeout=5, socket_timeout=5
+    )
+    return [
+        _updates_state_for(
+            redis_client,
+            index_config.redis_stream_name,
+            index_id,
+            index_config.index.name,
+        )
+        for index_id, index_config in config.indices.items()
+        if index_config.redis_stream_name is not None
+    ]
+
+
 def test_updates_state():
     """Report the processing state of the update daemon.
 
@@ -82,22 +106,7 @@ def test_updates_state():
     """
     logger.debug("health: reporting update daemon state")
     try:
-        config = get_config()
-        # small socket timeout as it is only informational
-        # (don't clutter health check with long waits)
-        redis_client = connection.get_redis_client(
-            socket_connect_timeout=5, socket_timeout=5
-        )
-        streams = [
-            _updates_state_for(
-                redis_client,
-                index_config.redis_stream_name,
-                index_id,
-                index_config.index.name,
-            )
-            for index_id, index_config in config.indices.items()
-            if index_config.redis_stream_name is not None
-        ]
+        streams = read_updates_states()
     except Exception:
         # never fail: this check is informational
         logger.warning("health: could not read the update daemon state", exc_info=True)
@@ -105,6 +114,47 @@ def test_updates_state():
     # Note that the check result is cached by py-healthcheck (27s by default):
     # the age is therefore the one at capture time
     return True, {"streams": streams}
+
+
+def _label_value(value: str) -> str:
+    """Escape a label value for the Prometheus text format."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def render_updates_metrics(streams: list[dict[str, Any]]) -> str:
+    """Render the state of the update daemon in the Prometheus text format.
+
+    A value the daemon never recorded is left out (the series is absent),
+    so that an alert can tell it from a value of zero.
+
+    :param streams: the states, as returned by :func:`read_updates_states`
+    :return: the text to serve to Prometheus
+    """
+    gauges = (
+        (
+            "search_updates_last_message_age_seconds",
+            "last_message_age_seconds",
+            "Age in seconds of the last event read by the update daemon.",
+        ),
+        (
+            "search_updates_pending_events",
+            "pending_events",
+            "Events read by the update daemon and not processed yet.",
+        ),
+    )
+    lines = []
+    for metric, key, help_text in gauges:
+        lines.append(f"# HELP {metric} {help_text}")
+        lines.append(f"# TYPE {metric} gauge")
+        for stream in streams:
+            if stream[key] is None:
+                continue
+            labels = (
+                f'index="{_label_value(stream["index"])}",'
+                f'stream="{_label_value(stream["stream"])}"'
+            )
+            lines.append(f"{metric}{{{labels}}} {stream[key]}")
+    return "\n".join(lines) + "\n"
 
 
 health.add_check(test_connect_redis)
