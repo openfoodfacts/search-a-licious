@@ -184,11 +184,7 @@ def build_scatter_chart(
     vega_y = chart_option.y.replace(".", "__")
     values = [
         {
-            **{
-                f.replace(".", "__"): value
-                for f in point_fields or []
-                if (value := _get(v, f)) != {}
-            },
+            **{f: v[f] for f in point_fields or [] if f in v},
             vega_x: _get(v, chart_option.x),
             vega_y: _get(v, chart_option.y),
         }

@@ -215,7 +215,7 @@ def chart(params: ChartSearchParameters) -> SearchResponse:
         page=1,
         page_size=params.max_entries,
         projection={f.split(".")[0] for c in params.charts for f in (c.x, c.y)}
-        | {f.split(".")[0] for f in params.fields or []},
+        | set(params.fields or []),
     )
     if isinstance(search_result, SuccessSearchResponse):
         all_hits = search_result.hits
