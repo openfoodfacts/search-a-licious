@@ -525,8 +525,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Is the list of suggestions displayed ?",
-              "readonly": true
+              "description": "Is the list of suggestions displayed ?"
             },
             {
               "kind": "method",
@@ -897,8 +896,7 @@
             {
               "kind": "field",
               "name": "showSearchButtonText",
-              "description": "Check if the search button text should be displayed",
-              "readonly": true
+              "description": "Check if the search button text should be displayed"
             },
             {
               "kind": "method",
@@ -954,8 +952,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Are suggestions displayed ?\nThey are when the input is focused, the value is not empty and there are suggestions",
-              "readonly": true
+              "description": "Are suggestions displayed ?\nThey are when the input is focused, the value is not empty and there are suggestions"
             },
             {
               "kind": "method",
@@ -1199,6 +1196,22 @@
             {
               "kind": "field",
               "name": "firstSearch",
+              "inheritedFrom": {
+                "name": "SearchaliciousSearchMixin",
+                "module": "src/mixins/search-ctl.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "firstUpdated",
+              "parameters": [
+                {
+                  "name": "changedProperties",
+                  "type": {
+                    "text": "Map<any, any>"
+                  }
+                }
+              ],
               "inheritedFrom": {
                 "name": "SearchaliciousSearchMixin",
                 "module": "src/mixins/search-ctl.ts"
@@ -1538,7 +1551,6 @@
             {
               "kind": "field",
               "name": "isQueryChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -1547,7 +1559,6 @@
             {
               "kind": "field",
               "name": "isFacetsChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -1556,7 +1567,6 @@
             {
               "kind": "field",
               "name": "isSearchChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -1565,7 +1575,6 @@
             {
               "kind": "field",
               "name": "canReset",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -1737,6 +1746,9 @@
             {
               "name": "name",
               "default": "DEFAULT_SEARCH_NAME",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "name",
               "inheritedFrom": {
                 "name": "SearchaliciousHistoryMixin",
@@ -1928,6 +1940,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "The name of the search bar this sort applies to.\n\nIt must correspond to the `name` property of the corresponding `search-bar` component.\n\nIt enable having multiple search bars on the same page.\n\nIt defaults to `searchalicious`",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchActionMixin",
@@ -2042,7 +2057,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -2051,7 +2065,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -2159,6 +2172,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
@@ -2231,7 +2247,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousChart",
                 "module": "src/search-chart.ts"
@@ -2240,7 +2255,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousChart",
                 "module": "src/search-chart.ts"
@@ -2400,6 +2414,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousChart",
@@ -2487,7 +2504,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousChart",
                 "module": "src/search-chart.ts"
@@ -2496,7 +2512,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousChart",
                 "module": "src/search-chart.ts"
@@ -2664,6 +2679,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousChart",
@@ -2813,6 +2831,23 @@
             },
             {
               "kind": "method",
+              "name": "updated",
+              "privacy": "protected",
+              "parameters": [
+                {
+                  "name": "_changedProperties",
+                  "type": {
+                    "text": "PropertyValues"
+                  }
+                }
+              ],
+              "inheritedFrom": {
+                "name": "CheckedInputMixin",
+                "module": "src/mixins/checked-input.ts"
+              }
+            },
+            {
+              "kind": "method",
               "name": "_handleChange",
               "parameters": [
                 {
@@ -2929,8 +2964,7 @@
             },
             {
               "kind": "field",
-              "name": "noResults",
-              "readonly": true
+              "name": "noResults"
             },
             {
               "kind": "method",
@@ -2950,7 +2984,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -2959,7 +2992,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -3064,6 +3096,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
@@ -3252,7 +3287,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -3261,7 +3295,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -3383,6 +3416,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchActionMixin",
@@ -3419,8 +3455,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Get the name of the taxonomy from the facet name",
-              "readonly": true
+              "description": "Get the name of the taxonomy from the facet name"
             },
             {
               "kind": "method",
@@ -3524,7 +3559,6 @@
                 "text": "string"
               },
               "description": "Interrogation language for suggestion\n\nWe use the same as the search-bar",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -3683,7 +3717,6 @@
               "type": {
                 "text": "string"
               },
-              "readonly": true,
               "default": "DEFAULT_SEARCH_NAME",
               "description": "The name of the search bar this sort applies to.\n\nIt must correspond to the `name` property of the corresponding `search-bar` component.\n\nIt enable having multiple search bars on the same page.\n\nIt defaults to `searchalicious`",
               "attribute": "search-name",
@@ -3745,7 +3778,6 @@
                 "text": "number | undefined"
               },
               "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default.",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -3928,7 +3960,6 @@
                 "text": "string"
               },
               "description": "Get the name of the taxonomy from the facet name",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousFacet",
                 "module": "src/search-facets.ts"
@@ -3959,6 +3990,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "The name of the search bar this sort applies to.\n\nIt must correspond to the `name` property of the corresponding `search-bar` component.\n\nIt enable having multiple search bars on the same page.\n\nIt defaults to `searchalicious`",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchActionMixin",
@@ -4163,28 +4197,23 @@
             },
             {
               "kind": "field",
-              "name": "_isFirstPage",
-              "readonly": true
+              "name": "_isFirstPage"
             },
             {
               "kind": "field",
-              "name": "_isLastPage",
-              "readonly": true
+              "name": "_isLastPage"
             },
             {
               "kind": "field",
-              "name": "_hasStartEllipsis",
-              "readonly": true
+              "name": "_hasStartEllipsis"
             },
             {
               "kind": "field",
-              "name": "_hasEndEllipsis",
-              "readonly": true
+              "name": "_hasEndEllipsis"
             },
             {
               "kind": "field",
-              "name": "_displayPages",
-              "readonly": true
+              "name": "_displayPages"
             },
             {
               "kind": "method",
@@ -4234,7 +4263,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -4243,7 +4271,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -4374,6 +4401,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
@@ -4539,6 +4569,23 @@
             },
             {
               "kind": "method",
+              "name": "updated",
+              "privacy": "protected",
+              "parameters": [
+                {
+                  "name": "_changedProperties",
+                  "type": {
+                    "text": "PropertyValues"
+                  }
+                }
+              ],
+              "inheritedFrom": {
+                "name": "CheckedInputMixin",
+                "module": "src/mixins/checked-input.ts"
+              }
+            },
+            {
+              "kind": "method",
               "name": "_handleChange",
               "parameters": [
                 {
@@ -4679,6 +4726,9 @@
             {
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName"
             }
           ],
@@ -4775,20 +4825,18 @@
             {
               "kind": "field",
               "name": "parentWidth",
-              "description": "The parent width, used to compute the number of loading cards to display",
-              "readonly": true
+              "description": "The parent width, used to compute the number of loading cards to display"
             },
             {
               "kind": "field",
               "name": "resultRenderer",
-              "default": "function (html: htmlType, result: Object, index: number) { const data = html`Please provide a template`; if (!result && !index) { // just to make TS happy that we use the variables // eslint-disable-next-line no-empty } return data; }",
+              "default": "function (html: htmlType, result: Object, index: number) {\n    const data = html`Please provide a template`;\n    if (!result && !index) {\n      // just to make TS happy that we use the variables\n      // eslint-disable-next-line no-empty\n    }\n    return data;\n  }",
               "description": "A function rendering a single result. We define this just to get it's prototype right.\n\nIt will be replaced by a dynamic function created\nfrom the content of the slot named result.\n\nNote that we need to pass along html, because at rendering time, it will not be available as a global"
             },
             {
               "kind": "field",
               "name": "noResults",
-              "description": "HTML to display when there are no results\n\nCan be overridden by a \"no-results\" slot",
-              "readonly": true
+              "description": "HTML to display when there are no results\n\nCan be overridden by a \"no-results\" slot"
             },
             {
               "kind": "field",
@@ -4842,7 +4890,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -4851,7 +4898,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -4964,6 +5010,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
@@ -5019,55 +5068,31 @@
           "cssProperties": [
             {
               "description": "--sort-options-color - The text color of the sort options.",
-              "name": "",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": ""
             },
             {
-              "description": "--sort-options-color - The text color of the sort options.",
-              "name": "",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "description": "--sort-options-hover-background-color - The background color of the sort options when hovered.",
+              "name": ""
             }
           ],
           "cssParts": [
             {
               "description": "the text before the selected option",
-              "name": "selected-marker",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": "selected-marker"
             },
             {
               "description": "the sort option itself, when not selected",
-              "name": "sort-option",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": "sort-option"
             },
             {
               "description": "the sort option itself, when selected",
-              "name": "sort-option-selected",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": "sort-option-selected"
             }
           ],
           "slots": [
             {
               "description": "the content is rendered as is. This is the line displayed for the user to choose from sort options",
-              "name": "",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": ""
             }
           ],
           "members": [
@@ -5531,6 +5556,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "The name of the search bar this sort applies to.\n\nIt must correspond to the `name` property of the corresponding `search-bar` component.\n\nIt enable having multiple search bars on the same page.\n\nIt defaults to `searchalicious`",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchActionMixin",
@@ -5687,55 +5715,31 @@
           "cssProperties": [
             {
               "description": "--sort-options-color - The text color of the sort options.",
-              "name": "",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": ""
             },
             {
-              "description": "--sort-options-color - The text color of the sort options.",
-              "name": "",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "description": "--sort-options-hover-background-color - The background color of the sort options when hovered.",
+              "name": ""
             }
           ],
           "cssParts": [
             {
               "description": "the text before the selected option",
-              "name": "selected-marker",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": "selected-marker"
             },
             {
               "description": "the sort option itself, when not selected",
-              "name": "sort-option",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": "sort-option"
             },
             {
               "description": "the sort option itself, when selected",
-              "name": "sort-option-selected",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": "sort-option-selected"
             }
           ],
           "slots": [
             {
               "description": "the content is rendered as is. This is the line displayed for the user to choose from sort options",
-              "name": "",
-              "inheritedFrom": {
-                "name": "SearchaliciousSortOption",
-                "module": "src/search-sort.ts"
-              }
+              "name": ""
             }
           ],
           "members": [
@@ -6038,7 +6042,6 @@
                 "text": "number | undefined"
               },
               "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default.",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -6051,7 +6054,6 @@
                 "text": "string"
               },
               "description": "language in which suggestions are to be found",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousTermsMixin",
                 "module": "src/mixins/suggestions-ctl.ts"
@@ -6060,8 +6062,7 @@
             {
               "kind": "field",
               "name": "taxonomiesList",
-              "description": "taxonomies attribute but as an array of String",
-              "readonly": true
+              "description": "taxonomies attribute but as an array of String"
             },
             {
               "kind": "method",
@@ -6457,7 +6458,7 @@
               "kind": "field",
               "name": "chartSideBarState",
               "privacy": "private",
-              "default": "new ContextConsumer(this, { context: chartSideBarStateContext, subscribe: true, })",
+              "default": "new ContextConsumer(this, {\n    context: chartSideBarStateContext,\n    subscribe: true,\n  })",
               "description": "Context consumer for the sidebar state\nIt is provided by the app component"
             },
             {
@@ -6589,6 +6590,23 @@
             {
               "kind": "method",
               "name": "refreshInput",
+              "inheritedFrom": {
+                "name": "CheckedInputMixin",
+                "module": "src/mixins/checked-input.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "updated",
+              "privacy": "protected",
+              "parameters": [
+                {
+                  "name": "_changedProperties",
+                  "type": {
+                    "text": "PropertyValues"
+                  }
+                }
+              ],
               "inheritedFrom": {
                 "name": "CheckedInputMixin",
                 "module": "src/mixins/checked-input.ts"
@@ -6876,7 +6894,7 @@
         {
           "kind": "variable",
           "name": "searchBarInputAndButtonStyle",
-          "default": "css` input.search-input, button.search-button { line-height: normal; height: 2.35rem; top: 0; box-sizing: border-box; position: relative; } `",
+          "default": "css`\n  input.search-input,\n  button.search-button {\n    line-height: normal;\n    height: 2.35rem;\n    top: 0;\n    box-sizing: border-box;\n    position: relative;\n  }\n`",
           "description": "The styles for the input and button of the search bar."
         }
       ],
@@ -6898,7 +6916,7 @@
         {
           "kind": "variable",
           "name": "iconStyle",
-          "default": "css` .icon { display: inline-block; fill: currentColor; margin-left: 0.25em; margin-right: 0.25em; overflow: hidden; width: 1em; height: 1em; } `",
+          "default": "css`\n  .icon {\n    display: inline-block;\n    fill: currentColor;\n    margin-left: 0.25em;\n    margin-right: 0.25em;\n    overflow: hidden;\n    width: 1em;\n    height: 1em;\n  }\n`",
           "description": "The styles for icon elements from off styles"
         }
       ],
@@ -7114,7 +7132,7 @@
               "kind": "field",
               "name": "chartSideBarState",
               "privacy": "private",
-              "default": "new ContextConsumer(this, { context: chartSideBarStateContext, subscribe: true, callback: (state: SideBarState) => { if (state !== SideBarState.CLOSED) { // Refresh the charts when the sidebar is opened // if we don't do this, the charts will not be displayed correctly refreshCharts(); } }, })",
+              "default": "new ContextConsumer(this, {\n    context: chartSideBarStateContext,\n    subscribe: true,\n    callback: (state: SideBarState) => {\n      if (state !== SideBarState.CLOSED) {\n        // Refresh the charts when the sidebar is opened\n        // if we don't do this, the charts will not be displayed correctly\n        refreshCharts();\n      }\n    },\n  })",
               "description": "Context consumer for the sidebar state\nThis is used to open and close the sidebar"
             },
             {
@@ -7139,7 +7157,6 @@
             {
               "kind": "field",
               "name": "searchResultDetailSignal",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -7148,7 +7165,6 @@
             {
               "kind": "field",
               "name": "searchResultDetail",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
                 "module": "src/mixins/search-results-ctl.ts"
@@ -7261,6 +7277,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName",
               "inheritedFrom": {
                 "name": "SearchaliciousResultCtlMixin",
@@ -7295,7 +7314,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "This component enables sharing state about panels in a central place.\n\nit should be high in the hierarchy (just below `body`)\nto wrap all other web-components\n\nIt must be used if you want to use the `searchalicious-layout-page` component\n\nIt allows to have a global variable to store with",
+          "description": "This component enables sharing state about panels in a central place.\n\nit should be high in the hierarchy (just below `body`)\nto wrap all other web-components\n\nIt must be used if you want to use the `searchalicious-layout-page` component\n\nIt allows to have a global variable to store with @lit/context",
           "name": "SearchaliciousPanelManager",
           "members": [
             {
@@ -7577,6 +7596,19 @@
             },
             {
               "kind": "method",
+              "name": "updated",
+              "privacy": "protected",
+              "parameters": [
+                {
+                  "name": "_changedProperties",
+                  "type": {
+                    "text": "PropertyValues"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_handleChange",
               "parameters": [
                 {
@@ -7754,6 +7786,9 @@
             {
               "name": "name",
               "default": "DEFAULT_SEARCH_NAME",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "name"
             }
           ],
@@ -7813,6 +7848,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "The name of the search bar this sort applies to.\n\nIt must correspond to the `name` property of the corresponding `search-bar` component.\n\nIt enable having multiple search bars on the same page.\n\nIt defaults to `searchalicious`",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName"
             }
           ],
@@ -8151,8 +8189,7 @@
               "name": "searchName",
               "type": {
                 "text": "string"
-              },
-              "readonly": true
+              }
             },
             {
               "kind": "field",
@@ -8284,32 +8321,28 @@
               "name": "isQueryChanged",
               "type": {
                 "text": "boolean"
-              },
-              "readonly": true
+              }
             },
             {
               "kind": "field",
               "name": "isFacetsChanged",
               "type": {
                 "text": "boolean"
-              },
-              "readonly": true
+              }
             },
             {
               "kind": "field",
               "name": "isSearchChanged",
               "type": {
                 "text": "boolean"
-              },
-              "readonly": true
+              }
             },
             {
               "kind": "field",
               "name": "canReset",
               "type": {
                 "text": "boolean"
-              },
-              "readonly": true
+              }
             },
             {
               "kind": "method",
@@ -8440,23 +8473,19 @@
             },
             {
               "kind": "field",
-              "name": "isQueryChanged",
-              "readonly": true
+              "name": "isQueryChanged"
             },
             {
               "kind": "field",
-              "name": "isFacetsChanged",
-              "readonly": true
+              "name": "isFacetsChanged"
             },
             {
               "kind": "field",
-              "name": "isSearchChanged",
-              "readonly": true
+              "name": "isSearchChanged"
             },
             {
               "kind": "field",
-              "name": "canReset",
-              "readonly": true
+              "name": "canReset"
             },
             {
               "kind": "method",
@@ -8467,6 +8496,9 @@
             {
               "name": "name",
               "default": "DEFAULT_SEARCH_NAME",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "name"
             },
             {
@@ -8564,6 +8596,18 @@
             {
               "kind": "field",
               "name": "firstSearch"
+            },
+            {
+              "kind": "method",
+              "name": "firstUpdated",
+              "parameters": [
+                {
+                  "name": "changedProperties",
+                  "type": {
+                    "text": "Map<any, any>"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",
@@ -8891,7 +8935,6 @@
             {
               "kind": "field",
               "name": "isQueryChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -8900,7 +8943,6 @@
             {
               "kind": "field",
               "name": "isFacetsChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -8909,7 +8951,6 @@
             {
               "kind": "field",
               "name": "isSearchChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -8918,7 +8959,6 @@
             {
               "kind": "field",
               "name": "canReset",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -9103,6 +9143,9 @@
             {
               "name": "name",
               "default": "DEFAULT_SEARCH_NAME",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "name",
               "inheritedFrom": {
                 "name": "SearchaliciousHistoryMixin",
@@ -9212,13 +9255,11 @@
             },
             {
               "kind": "field",
-              "name": "searchResultDetailSignal",
-              "readonly": true
+              "name": "searchResultDetailSignal"
             },
             {
               "kind": "field",
-              "name": "searchResultDetail",
-              "readonly": true
+              "name": "searchResultDetail"
             },
             {
               "kind": "field",
@@ -9311,6 +9352,9 @@
               "name": "search-name",
               "default": "DEFAULT_SEARCH_NAME",
               "description": "the search we display result for,\nthis corresponds to `name` attribute of corresponding search-bar",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "searchName"
             }
           ],
@@ -9626,8 +9670,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "langs to get suggestion from.\n\nMust be implementetd in  child class",
-              "readonly": true
+              "description": "langs to get suggestion from.\n\nMust be implementetd in  child class"
             },
             {
               "kind": "field",
@@ -9635,8 +9678,7 @@
               "type": {
                 "text": "number | undefined"
               },
-              "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default.",
-              "readonly": true
+              "description": "Fuzziness to ask for, if any.\n\nChild classes may override it, no fuzziness is asked by default."
             },
             {
               "kind": "method",
@@ -9856,12 +9898,12 @@
         {
           "kind": "variable",
           "name": "WHITE_PANEL_STYLE",
-          "default": "css` .white-panel { margin-bottom: 1rem; background-color: white; padding: 0.5rem; border-radius: 5px; } `"
+          "default": "css`\n  .white-panel {\n    margin-bottom: 1rem;\n    background-color: white;\n    padding: 0.5rem;\n    border-radius: 5px;\n  }\n`"
         },
         {
           "kind": "variable",
           "name": "HIDE_STYLE",
-          "default": "css` .hidden { display: none; } `"
+          "default": "css`\n  .hidden {\n    display: none;\n  }\n`"
         }
       ],
       "exports": [
@@ -9939,6 +9981,22 @@
             {
               "kind": "field",
               "name": "firstSearch",
+              "inheritedFrom": {
+                "name": "SearchaliciousSearchMixin",
+                "module": "src/mixins/search-ctl.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "firstUpdated",
+              "parameters": [
+                {
+                  "name": "changedProperties",
+                  "type": {
+                    "text": "Map<any, any>"
+                  }
+                }
+              ],
               "inheritedFrom": {
                 "name": "SearchaliciousSearchMixin",
                 "module": "src/mixins/search-ctl.ts"
@@ -10252,7 +10310,6 @@
             {
               "kind": "field",
               "name": "isQueryChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -10261,7 +10318,6 @@
             {
               "kind": "field",
               "name": "isFacetsChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -10270,7 +10326,6 @@
             {
               "kind": "field",
               "name": "isSearchChanged",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -10279,7 +10334,6 @@
             {
               "kind": "field",
               "name": "canReset",
-              "readonly": true,
               "inheritedFrom": {
                 "name": "SearchaliciousStateMixin",
                 "module": "src/mixins/search-ctl-state.ts"
@@ -10446,6 +10500,9 @@
             {
               "name": "name",
               "default": "DEFAULT_SEARCH_NAME",
+              "resolveInitializer": {
+                "module": "/src/utils/constants"
+              },
               "fieldName": "name",
               "inheritedFrom": {
                 "name": "SearchaliciousHistoryMixin",
