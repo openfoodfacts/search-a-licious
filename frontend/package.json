@@ -54,7 +54,7 @@
     "@lit/localize-tools": "^0.8.2",
     "@open-wc/dev-server-hmr": "^0.2.0",
     "@open-wc/testing": "^3.1.5",
-    "@rollup/plugin-node-resolve": "^13.3.0",
+    "@rollup/plugin-node-resolve": "^16.0.3",
     "@rollup/plugin-replace": "^5.0.2",
     "@rollup/plugin-terser": "^1.0.2",
     "@types/mocha": "^10.0.10",
