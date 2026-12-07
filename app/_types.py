@@ -652,6 +652,17 @@ class ChartSearchParameters(BaseSearchParameters):
         ),
     ] = 1000
 
+    fields: Annotated[
+        list[str] | None,
+        Query(
+            description=cd_(
+                """Fields to add to each point, alongside its two values,
+                e.g. `code,product_name` to tell which product a point is.
+                """
+            ),
+        ),
+    ] = None
+
     @model_validator(mode="after")
     def check_charts_are_valid(self):
         """Check that the chart fields are valid."""
@@ -682,6 +693,13 @@ class GetChartSearchParameters(ChartSearchParameters, GetBaseSearchParameters):
                 raise ValueError("`charts` must be 'xfield:yfield' separated by ','")
             parsed_charts.append(ScatterChart(x=parts[0], y=parts[1]))
         return parsed_charts
+
+    @field_validator("fields", mode="before")
+    @classmethod
+    def parse_fields_str(cls, fields: str | list[str] | None) -> list[str] | None:
+        """Parse for get params 'fields' separated by ','"""
+        str_fields = _prepare_str_list(fields)
+        return str_fields.split(",") if str_fields else cast(list[str] | None, fields)
 
 
 class PostChartSearchParameters(ChartSearchParameters, PostBaseSearchParameters):

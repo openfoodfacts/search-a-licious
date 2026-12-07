@@ -164,10 +164,14 @@ def has_scatter_values(hit: JSONType, chart_option: ScatterChart) -> bool:
 
 
 def build_scatter_chart(
-    chart_option: ScatterChart, search_result, index_config: config.IndexConfig
+    chart_option: ScatterChart,
+    search_result,
+    index_config: config.IndexConfig,
+    point_fields: list[str] | None = None,
 ):
     """
-    Build a scatter plot for the values of search_result hits
+    Build a scatter plot for the values of search_result hits,
+    each point also carrying the `point_fields` the hit has
     Inspiration: https://vega.github.io/vega/examples/scatter-plot/
     """
 
@@ -179,7 +183,15 @@ def build_scatter_chart(
     vega_x = chart_option.x.replace(".", "__")
     vega_y = chart_option.y.replace(".", "__")
     values = [
-        {vega_x: _get(v, chart_option.x), vega_y: _get(v, chart_option.y)}
+        {
+            **{
+                f.replace(".", "__"): value
+                for f in point_fields or []
+                if (value := _get(v, f)) != {}
+            },
+            vega_x: _get(v, chart_option.x),
+            vega_y: _get(v, chart_option.y),
+        }
         for v in search_result.hits
     ]
 
@@ -251,6 +263,7 @@ def build_charts(
     requested_charts: list[ChartType] | None,
     lang: str,
     y_axis: bool = False,
+    point_fields: list[str] | None = None,
 ) -> ChartsInfos:
     """
     Build and return vega charts representations for the given
@@ -282,7 +295,7 @@ def build_charts(
     for requested_chart in requested_charts:
         if requested_chart.chart_type == "ScatterChart":
             charts[f"{requested_chart.x}:{requested_chart.y}"] = build_scatter_chart(
-                requested_chart, search_result, index_config
+                requested_chart, search_result, index_config, point_fields
             )
         elif aggregations is not None:
             # distribution charts are created from aggregations

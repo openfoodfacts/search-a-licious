@@ -183,6 +183,29 @@ def test_has_scatter_values():
     assert not has_scatter_values(hit, deeper)
 
 
+def test_scatter_points_carry_point_fields(default_config):
+    result = _search_result(None)
+    result.hits = [
+        {"code": "1", "product_name": "Milk", "nutriments": {"fat_100g": 3}},
+        {"code": "2", "nutriments": {"fat_100g": 1}},
+    ]
+    chart = ScatterChart(x="nutriments.fat_100g", y="nutriments.fat_100g")
+    charts = build_charts(
+        result, default_config, [chart], "en", point_fields=["code", "product_name"]
+    )
+    assert _chart_values(charts["nutriments.fat_100g:nutriments.fat_100g"]) == [
+        {"code": "1", "product_name": "Milk", "nutriments__fat_100g": 3},
+        {"code": "2", "nutriments__fat_100g": 1},
+    ]
+
+
+def test_chart_get_params_parse_fields_string(default_config):
+    params = GetChartSearchParameters(
+        q="milk", charts="scans_n:completeness", fields="code,product_name"
+    )
+    assert params.fields == ["code", "product_name"]
+
+
 def test_search_max_results_still_checked(default_config):
     with pytest.raises(ValidationError, match="Maximum number of returned results"):
         SearchParameters(q="milk", page=1001, page_size=10)

@@ -214,7 +214,8 @@ def chart(params: ChartSearchParameters) -> SearchResponse:
         result_processor,
         page=1,
         page_size=params.max_entries,
-        projection={f.split(".")[0] for c in params.charts for f in (c.x, c.y)},
+        projection={f.split(".")[0] for c in params.charts for f in (c.x, c.y)}
+        | {f.split(".")[0] for f in params.fields or []},
     )
     if isinstance(search_result, SuccessSearchResponse):
         all_hits = search_result.hits
@@ -225,7 +226,11 @@ def chart(params: ChartSearchParameters) -> SearchResponse:
             ]
             charts.update(
                 build_charts(
-                    search_result, params.index_config, [chart_option], params.main_lang
+                    search_result,
+                    params.index_config,
+                    [chart_option],
+                    params.main_lang,
+                    point_fields=params.fields,
                 )
             )
         search_result.charts = charts
