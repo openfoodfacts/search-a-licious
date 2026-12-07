@@ -132,6 +132,8 @@ def test_chart_max_entries_bounds(default_config):
 def test_chart_needs_a_chart(default_config):
     with pytest.raises(ValidationError, match="too_short"):
         PostChartSearchParameters(q="milk", charts=[])
+    with pytest.raises(ValidationError, match="too_long"):
+        PostChartSearchParameters(q="milk", charts=[SCANS_CHART] * 11)
 
 
 def test_chart_get_params_parse_charts_string(default_config):
@@ -181,6 +183,40 @@ def test_has_scatter_values():
     deeper = ScatterChart(x="nutriments.fat_100g.value", y="completeness")
     hit = {"nutriments": {"fat_100g": 2}, "completeness": 1}
     assert not has_scatter_values(hit, deeper)
+
+
+def test_scatter_points_carry_point_fields(default_config):
+    result = _search_result(None)
+    result.hits = [
+        {"code": "1", "product_name": "Milk", "nutriments": {"fat_100g": 3}},
+        {"code": "2", "nutriments": {"fat_100g": 1}},
+    ]
+    chart = ScatterChart(x="nutriments.fat_100g", y="nutriments.fat_100g")
+    charts = build_charts(
+        result, default_config, [chart], "en", point_fields=["code", "product_name"]
+    )
+    assert _chart_values(charts["nutriments.fat_100g:nutriments.fat_100g"]) == [
+        {"code": "1", "product_name": "Milk", "nutriments__fat_100g": 3},
+        {"code": "2", "nutriments__fat_100g": 1},
+    ]
+
+
+def test_chart_get_params_parse_fields_string(default_config):
+    params = GetChartSearchParameters(
+        q="milk", charts="scans_n:completeness", fields="code,product_name"
+    )
+    assert params.fields == ["code", "product_name"]
+
+
+def test_chart_params_fields_must_be_scalar(default_config):
+    for fields, error in [
+        (["nutriments"], "Non scalar field name: nutriments"),
+        (["images"], "Non scalar field name: images"),
+        (["nutriments.fat_100g"], "Unknown field name: nutriments.fat_100g"),
+        (["code"] * 11, "too_long"),
+    ]:
+        with pytest.raises(ValidationError, match=error):
+            PostChartSearchParameters(q="milk", charts=[SCANS_CHART], fields=fields)
 
 
 def test_search_max_results_still_checked(default_config):
