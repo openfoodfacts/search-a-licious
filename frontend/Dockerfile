@@ -67,7 +67,7 @@ RUN rm -rf public/dist/* && npm run build && npm run bundle
 CMD ["npm", "run", "serve"]
 
 # nginx
-FROM nginx:1.30 AS frontend
+FROM nginx:1.31 AS frontend
 WORKDIR /opt/search-a-licious
 ARG USER_UID
 ARG USER_GID
