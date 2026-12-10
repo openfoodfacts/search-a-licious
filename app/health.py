@@ -79,11 +79,9 @@ def read_updates_states() -> list[dict[str, Any]]:
     :raises Exception: if the configuration or Redis can not be read
     """
     config = get_config()
-    # small socket timeout as it is only informational
-    # (don't clutter health check with long waits)
-    redis_client = connection.get_redis_client(
-        socket_connect_timeout=5, socket_timeout=5
-    )
+    # a probe client gives up quickly: it is only informational, and a scrape
+    # must answer before the Prometheus timeout
+    redis_client = connection.get_redis_probe_client()
     return [
         _updates_state_for(
             redis_client,

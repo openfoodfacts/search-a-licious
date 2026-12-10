@@ -45,7 +45,7 @@ def _patched_redis(state: dict | None):
     redis_client = mock.MagicMock()
     redis_client.hgetall.return_value = state or {}
     return mock.patch.object(
-        health.connection, "get_redis_client", return_value=redis_client
+        health.connection, "get_redis_probe_client", return_value=redis_client
     )
 
 
@@ -114,7 +114,7 @@ def test_updates_state_failure_is_not_fatal(default_global_config: Config):
     """A Redis failure must not make the health check fail"""
     with mock.patch.object(
         health.connection,
-        "get_redis_client",
+        "get_redis_probe_client",
         side_effect=RuntimeError("redis is down"),
     ):
         ok, details = health.test_updates_state()
