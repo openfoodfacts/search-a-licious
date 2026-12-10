@@ -45,7 +45,7 @@ def _patched_redis(state: dict | None):
     redis_client = mock.MagicMock()
     redis_client.hgetall.return_value = state or {}
     return mock.patch.object(
-        health.connection, "get_redis_client", return_value=redis_client
+        health.connection, "get_redis_probe_client", return_value=redis_client
     )
 
 
@@ -114,7 +114,7 @@ def test_updates_state_failure_is_not_fatal(default_global_config: Config):
     """A Redis failure must not make the health check fail"""
     with mock.patch.object(
         health.connection,
-        "get_redis_client",
+        "get_redis_probe_client",
         side_effect=RuntimeError("redis is down"),
     ):
         ok, details = health.test_updates_state()
@@ -137,3 +137,42 @@ def test_updates_state_reads_the_key_written_by_the_daemon(
     get_redis_client.return_value.hgetall.assert_called_once_with(
         updates_state_key("product_updates_off", off.index.name)
     )
+
+
+def _stream(age=12.5, pending=4, index="off", stream="product_updates"):
+    return {
+        "index": index,
+        "stream": stream,
+        "last_message_age_seconds": age,
+        "pending_events": pending,
+    }
+
+
+def test_render_updates_metrics():
+    text = health.render_updates_metrics([_stream()])
+
+    assert text == (
+        "# HELP search_updates_last_message_age_seconds Age in seconds of the "
+        "last event read by the update daemon.\n"
+        "# TYPE search_updates_last_message_age_seconds gauge\n"
+        'search_updates_last_message_age_seconds{index="off",'
+        'stream="product_updates"} 12.5\n'
+        "# HELP search_updates_pending_events Events read by the update daemon "
+        "and not processed yet.\n"
+        "# TYPE search_updates_pending_events gauge\n"
+        'search_updates_pending_events{index="off",stream="product_updates"} 4\n'
+    )
+
+
+def test_render_updates_metrics_leaves_out_unknown_values():
+    """A daemon that never recorded its state has no series, not a zero"""
+    text = health.render_updates_metrics([_stream(age=None, pending=None)])
+
+    assert "{" not in text
+    assert "# TYPE search_updates_pending_events gauge" in text
+
+
+def test_render_updates_metrics_escapes_labels():
+    text = health.render_updates_metrics([_stream(index='a"b\\c')])
+
+    assert 'index="a\\"b\\\\c"' in text

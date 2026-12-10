@@ -125,6 +125,19 @@ Note that the check result is cached by the health check library for about 30 se
 the `update-daemon-state` check result, not at the time of the request.
 The fields are `null` if the daemon never recorded its state.
 
+The same state is available in the Prometheus text format on the `/metrics` API endpoint,
+to register in Prometheus and alert on. It is read from Redis at each request (no cache),
+and the endpoint answers 503 if Redis can not be read:
+
+```
+# TYPE search_updates_last_message_age_seconds gauge
+search_updates_last_message_age_seconds{index="off",stream="product_updates"} 12.4
+# TYPE search_updates_pending_events gauge
+search_updates_pending_events{index="off",stream="product_updates"} 4
+```
+
+A value the daemon never recorded has no series (it is not reported as zero).
+
 ## Updating the index from time to time with an export
 
 Another way to update the index is to periodically re-import the all the data, or changed data.
