@@ -15,6 +15,11 @@ updates:
     schedule:
       interval: daily
     open-pull-requests-limit: 30
+    groups:
+      github-actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
   # poetry: pyproject.toml and poetry.lock are at the root
   - package-ecosystem: pip
     directory: "/"
