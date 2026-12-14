@@ -13,6 +13,7 @@ from .utils import str_utils
 from .validations import (
     check_all_values_are_fields_agg,
     check_fields_are_numeric,
+    check_fields_are_scalar,
     check_index_id_is_defined,
 )
 
@@ -630,8 +631,9 @@ class ChartSearchParameters(BaseSearchParameters):
         list[ScatterChart],
         Query(
             min_length=1,
+            max_length=10,
             description=cd_(
-                """The scatter charts to build, each with two numeric fields
+                """Up to 10 scatter charts to build, each with two numeric fields
                 (`x_axis_field:y_axis_field`, separated by `,` when using GET).
                 """
             ),
@@ -652,12 +654,25 @@ class ChartSearchParameters(BaseSearchParameters):
         ),
     ] = 1000
 
+    fields: Annotated[
+        list[str] | None,
+        Query(
+            max_length=10,
+            description=cd_(
+                """Fields to add to each point, alongside its two values,
+                e.g. `code,product_name` to tell which product a point is.
+                Only fields holding values, not objects.
+                """
+            ),
+        ),
+    ] = None
+
     @model_validator(mode="after")
     def check_charts_are_valid(self):
         """Check that the chart fields are valid."""
         errors = check_fields_are_numeric(
             self.index_id, [field for c in self.charts for field in (c.x, c.y)]
-        )
+        ) + check_fields_are_scalar(self.index_id, self.fields)
         if errors:
             raise ValueError(errors)
         return self
@@ -682,6 +697,13 @@ class GetChartSearchParameters(ChartSearchParameters, GetBaseSearchParameters):
                 raise ValueError("`charts` must be 'xfield:yfield' separated by ','")
             parsed_charts.append(ScatterChart(x=parts[0], y=parts[1]))
         return parsed_charts
+
+    @field_validator("fields", mode="before")
+    @classmethod
+    def parse_fields_str(cls, fields: str | list[str] | None) -> list[str] | None:
+        """Parse for get params 'fields' separated by ','"""
+        str_fields = _prepare_str_list(fields)
+        return str_fields.split(",") if str_fields else cast(list[str] | None, fields)
 
 
 class PostChartSearchParameters(ChartSearchParameters, PostBaseSearchParameters):

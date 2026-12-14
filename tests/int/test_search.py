@@ -545,6 +545,20 @@ def test_chart_several_charts(req_type, sample_data, test_client):
 
 
 @pytest.mark.parametrize("req_type", GET_POST)
+def test_chart_points_carry_fields(req_type, sample_data, test_client):
+    _, data = do_chart(
+        test_client,
+        req_type,
+        "unique_scans_n:completeness",
+        sort_by="created_t",
+        fields="code,product_name" if req_type == "GET" else ["code", "product_name"],
+    )
+    assert {(v["code"], v["product_name"]) for v in chart_values(data)} == {
+        (p["code"], p["product_name"]) for p in sample_data
+    }
+
+
+@pytest.mark.parametrize("req_type", GET_POST)
 def test_chart_max_entries_keeps_sorted_head(req_type, sample_data, test_client):
     _, data = do_chart(
         test_client,
