@@ -2082,7 +2082,7 @@
       "match_phrase_boost_proximity": null,
       "preprocessor": "app.openfoodfacts.DocumentPreprocessor",
       "primary_color": "#341100",
-      "redis_stream_name": "product_updates_off",
+      "redis_stream_name": "product_updates",
       "result_processor": "app.openfoodfacts.ResultProcessor",
       "scripts": {
         "personal_score": {

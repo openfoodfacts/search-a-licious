@@ -40,6 +40,11 @@ docker-compose up -d updater
 
 This will continuously fetch updates from the event stream, and update the index accordingly.
 
+For Open Food Facts, the stream is `product_updates`, which Product Opener uses for
+the products of all types. An event naming a `product_type` other than `food` removes
+the product from the index, without fetching it. An event with no type is handled
+as a food one.
+
 ### Update daemon checkpoints
 
 The daemon records its position in the event stream in Redis, after each handled event:
@@ -101,7 +106,7 @@ It is reported by the `/health` API endpoint, in the `update-daemon-state` check
     "streams": [
       {
         "index": "off",
-        "stream": "product_updates_off",
+        "stream": "product_updates",
         "last_read_id": "1762775912345-0",
         "last_message_timestamp_ms": 1762775912345,
         "last_message_age_seconds": 12.4,
@@ -119,6 +124,19 @@ Note that the check result is cached by the health check library for about 30 se
 `last_message_age_seconds` is the age at the time reported in the `timestamp` field of
 the `update-daemon-state` check result, not at the time of the request.
 The fields are `null` if the daemon never recorded its state.
+
+The same state is available in the Prometheus text format on the `/metrics` API endpoint,
+to register in Prometheus and alert on. It is read from Redis at each request (no cache),
+and the endpoint answers 503 if Redis can not be read:
+
+```
+# TYPE search_updates_last_message_age_seconds gauge
+search_updates_last_message_age_seconds{index="off",stream="product_updates"} 12.4
+# TYPE search_updates_pending_events gauge
+search_updates_pending_events{index="off",stream="product_updates"} 4
+```
+
+A value the daemon never recorded has no series (it is not reported as zero).
 
 ## Updating the index from time to time with an export
 

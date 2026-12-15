@@ -45,6 +45,9 @@ x-api-common: &api-common
     - CONFIG_PATH
     # URL of the OFF API
     - OFF_API_URL
+    # glibc keeps the memory freed by each of its arenas, and the request
+    # threads create many: with few of them the memory stays much lower
+    - MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2}
   networks:
     - default
     - common_net

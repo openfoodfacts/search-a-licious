@@ -324,3 +324,34 @@ def test_fetcher_retries_on_timeout(monkeypatch):
 def test_fetcher_invalid_json(monkeypatch):
     result, _ = _fetch(monkeypatch, _response(200, json_error=True))
     assert result.status == FetcherStatus.OTHER
+
+
+@pytest.mark.parametrize("product_type", ["beauty", "petfood", "product"])
+def test_fetcher_removes_other_product_types_without_fetching(
+    monkeypatch, product_type
+):
+    """The stream has the updates of all products: another type is not fetched,
+    and removed in case the product was a food before"""
+    result, get = _fetch(
+        monkeypatch,
+        item={"code": "123", "action": "updated", "product_type": product_type},
+    )
+    assert result.status == FetcherStatus.REMOVED
+    assert result.document == {"code": "123"}
+    get.assert_not_called()
+
+
+@pytest.mark.parametrize("item", [{}, {"product_type": ""}, {"product_type": "food"}])
+def test_fetcher_fetches_food_and_untyped_products(monkeypatch, item):
+    result, get = _fetch(
+        monkeypatch,
+        _response(200, {"status": "success", "product": {"a": 1}}),
+        item={"code": "123", **item},
+    )
+    assert result.status == FetcherStatus.FOUND
+    get.assert_called_once()
+
+
+def test_open_food_facts_reads_the_stream_of_product_opener():
+    conf = app.config.Config.from_yaml(Path("data/config/openfoodfacts.yml"))
+    assert conf.indices["off"].redis_stream_name == "product_updates"

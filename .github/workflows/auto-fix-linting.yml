@@ -9,6 +9,7 @@ jobs:
     # Only run on pull request comments with the trigger phrase
     if: github.event.issue.pull_request && contains(github.event.comment.body, '/fix-linting')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     permissions:
       contents: write
@@ -20,7 +21,7 @@ jobs:
     steps:
       - name: Check user permissions
         id: permission
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const { data: collaboration } = await github.rest.repos.getCollaboratorPermissionLevel({
@@ -37,7 +38,7 @@ jobs:
 
       - name: Get PR details
         id: pr
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const pr = await github.rest.pulls.get({
@@ -52,13 +53,13 @@ jobs:
             };
 
       - name: Checkout PR branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ fromJson(steps.pr.outputs.result).head_ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
 
@@ -119,7 +120,7 @@ jobs:
           git push
 
       - name: Comment on PR
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const changes = '${{ steps.changes.outputs.changes }}';

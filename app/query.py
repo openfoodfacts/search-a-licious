@@ -152,6 +152,20 @@ def build_search_query(
     return build_es_query(analysis, params, es_query_builder)
 
 
+def _tiebreak_sort(config: IndexConfig) -> JSONType | None:
+    """Last sort key: the id field, which is unique,
+    when its type can be sorted on (Elasticsearch cannot sort on a text field).
+    """
+    field = config.fields.get(config.index.id_field_name)
+    is_sortable = field is not None and (
+        field.type.is_numeric()
+        or field.type in (FieldType.keyword, FieldType.date, FieldType.bool)
+    )
+    if field is None or not is_sortable:
+        return None
+    return {field.name: "asc"}
+
+
 def build_es_query(
     analysis: QueryAnalysis,
     params: BaseSearchParameters,
@@ -185,7 +199,14 @@ def build_es_query(
         )
     else:
         sort_by = parse_sort_by_field(params.sort_by, config)
-    if sort_by is not None:
+    tiebreak = _tiebreak_sort(config)
+    if tiebreak is not None:
+        # results that tie must always come in the same order,
+        # or the same product can be on two pages and another on none.
+        # Note: a query without any scoring part would be sorted by `_doc`,
+        # which Elasticsearch does very fast, sorting on `_score` is slower.
+        es_query = es_query.sort(sort_by if sort_by is not None else "_score", tiebreak)
+    elif sort_by is not None:
         es_query = es_query.sort(sort_by)
 
     if isinstance(params, ChartSearchParameters):
@@ -198,7 +219,11 @@ def build_es_query(
             ],
             minimum_should_match=1,
         )
-        fields = sorted({f for c in params.charts for f in (c.x, c.y)})
+        fields = sorted(
+            {f for c in params.charts for f in (c.x, c.y)}
+            # the result processor may need the id to compute a requested field
+            | ({config.index.id_field_name, *params.fields} if params.fields else set())
+        )
         es_query = es_query.source(fields).extra(size=params.max_entries, from_=0)
     elif isinstance(params, SearchParameters):
         agg_fields = set(params.facets) if params.facets is not None else set()
@@ -254,7 +279,8 @@ def build_completion_query(
             completion=completion_clause,
         )
     # limit returned fields
-    query.source(fields=["id", "taxonomy_name", "name"])
+    # (`source` returns a new query, it does not change this one)
+    query = query.source(fields=["id", "taxonomy_name", "name"])
     return query
 
 

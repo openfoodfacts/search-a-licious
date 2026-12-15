@@ -8,6 +8,13 @@ on:
     # FIXME: remove ci-generate-docs before merging !
     branches: [ "main" ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: write
+
 jobs:
   documentation:
     name: Documentation
@@ -16,7 +23,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: ensure we have a config file
         run: |
