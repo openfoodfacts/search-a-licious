@@ -14,7 +14,7 @@
     "translations:build": "lit-localize build",
     "translations:copy": "cp -r public/dist/localization/generated public/generated",
     "translations:extract": "lit-localize extract",
-    "clean": "rimraf search-a-licious.{d.ts,d.ts.map,js,js.map} test/search-a-licious.{d.ts,d.ts.map,js,js.map} test/search-a-licious_test.{d.ts,d.ts.map,js,js.map}",
+    "clean": "rimraf --glob search-a-licious.{d.ts,d.ts.map,js,js.map} test/search-a-licious.{d.ts,d.ts.map,js,js.map} test/search-a-licious_test.{d.ts,d.ts.map,js,js.map}",
     "lint": "npm run lint:lit-analyzer && npm run lint:eslint",
     "lint:eslint": "eslint 'src/*.ts' 'src/**/*.ts'",
     "lint:lit-analyzer": "lit-analyzer",
@@ -71,7 +71,7 @@
     "lit-analyzer": "^2.0.3",
     "minimist": "^1.2.8",
     "prettier": "^2.6.2",
-    "rimraf": "^3.0.2",
+    "rimraf": "^6.1.4",
     "rollup": "^2.80.0",
     "rollup-plugin-summary": "^1.4.3",
     "typescript": "~5.9.3"
