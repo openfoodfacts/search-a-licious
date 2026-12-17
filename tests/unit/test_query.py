@@ -483,6 +483,21 @@ def test_build_chart_query(
     ]
 
 
+def test_build_chart_query_with_fields(
+    default_config: IndexConfig,
+    default_filter_query_builder: FullTextQueryBuilder,
+):
+    params = PostChartSearchParameters(
+        q="milk",
+        charts=[ScatterChart(x="scans_n", y="completeness")],
+        fields=["product_name"],
+    )
+    es_query = build_search_query(
+        params, es_query_builder=default_filter_query_builder
+    )._dict_dump()["es_query"]
+    assert es_query["_source"] == ["code", "completeness", "product_name", "scans_n"]
+
+
 def test_build_chart_query_sort_script(
     default_config: IndexConfig,
     default_filter_query_builder: FullTextQueryBuilder,

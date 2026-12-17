@@ -295,3 +295,36 @@ def test_autocomplete_size_defaults_to_10(default_config):
     response = _suggestion_response(en=list(range(8)), fr=list(range(8)))
     result = _autocomplete(response, langs="en,fr")
     assert len(result.json()["options"]) == 10
+
+
+def test_metrics_exposes_the_update_daemon_state():
+    streams = [
+        {
+            "index": "off",
+            "stream": "product_updates",
+            "last_message_age_seconds": 3.5,
+            "pending_events": 0,
+        }
+    ]
+    with mock.patch("app.health.read_updates_states", return_value=streams):
+        response = TestClient(app).get("/metrics")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain; version=0.0.4")
+    assert (
+        'search_updates_last_message_age_seconds{index="off",'
+        'stream="product_updates"} 3.5' in response.text
+    )
+    assert (
+        'search_updates_pending_events{index="off",stream="product_updates"} 0'
+        in response.text
+    )
+
+
+def test_metrics_answers_503_when_the_state_can_not_be_read():
+    with mock.patch(
+        "app.health.read_updates_states", side_effect=RuntimeError("redis is down")
+    ):
+        response = TestClient(app).get("/metrics")
+
+    assert response.status_code == 503

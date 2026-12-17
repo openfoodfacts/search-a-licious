@@ -73,3 +73,26 @@ def check_fields_are_numeric(
         ):
             errors.append(f"Non object field name: {field_name}")
     return errors
+
+
+def check_fields_are_scalar(
+    index_id: str | None, values: list[str] | None
+) -> list[str]:
+    """Check that all values are fields holding values, not objects"""
+    errors: list[str] = []
+    if values is None:
+        return errors
+    global_config = get_config()
+    index_id, index_config = global_config.get_index_config(index_id)
+    if index_config is None:
+        raise ValueError(f"Cannot get index config for index_id {index_id}")
+    for field_name in values:
+        if field_name not in index_config.fields:
+            errors.append(f"Unknown field name: {field_name}")
+        elif index_config.fields[field_name].type in (
+            FieldType.object,
+            FieldType.nested,
+            FieldType.disabled,
+        ):
+            errors.append(f"Non scalar field name: {field_name}")
+    return errors
