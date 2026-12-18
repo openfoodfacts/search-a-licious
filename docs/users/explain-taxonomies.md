@@ -68,6 +68,27 @@ and `fuzziness` (none by default). With more than one index in the configuration
 
     /autocomplete?q=choc&taxonomy_names=categories,labels&langs=fr
 
+By default (`match=prefix`) an entry is found when one of its synonyms starts with `q`.
+
+With `match=contains`, the matching is the one of the Product Opener suggestions:
+`q` and the synonyms are compared in lower case, with words joined by `-`, and without
+accents for the languages where Product Opener removes them (for example English and French,
+but not German). The entries are returned in this order:
+
+1. a synonym starts with `q`;
+2. a synonym contains `q`;
+3. a synonym contains the words of `q` in this order, even partial ones and with other
+   words between them: `choc bis` finds "Chocolate biscuits".
+
+Entries of the same group are sorted by their name in the first language of `langs`.
+`score` is 3, 2 or 1 for these three groups, and `text` is the synonym that matched.
+`fuzziness` can not be used with `match=contains`, and it is slower than the default.
+
+    /autocomplete?q=choc%20bis&taxonomy_names=categories&match=contains
+
+If you upgrade, import the taxonomies again before using `match=contains`:
+it finds nothing in a taxonomy index created by an older version.
+
 A taxonomy name that is not configured is not an error:
 you just get no options. If you get none, check the spelling first
 (for example `brands`, not `brand` or `brands_tags`).
