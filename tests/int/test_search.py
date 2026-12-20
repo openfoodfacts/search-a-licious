@@ -348,10 +348,10 @@ def test_charts_bad_fields_fails(test_client):
     assert "non_existing_field" in resp.text
     # non agg in distribution chart
     resp, _ = do_search(
-        test_client, "GET", dict(params, charts=["unique_scans_n"]), code=422
+        test_client, "GET", dict(params, charts=["completeness"]), code=422
     )
     assert "Non aggregation field name in facets/charts" in resp.text
-    assert "unique_scans_n" in resp.text
+    assert "completeness" in resp.text
     # non numeric in scatter chart
     resp, _ = do_search(
         test_client, "GET", dict(params, charts=["labels:categories"]), code=422
@@ -435,6 +435,23 @@ def test_simple_facets(req_type, sample_data, test_client):
 
 
 @pytest.mark.parametrize("req_type", GET_POST)
+def test_range_facet_bounds_ignore_own_range(req_type, sample_data, test_client):
+    # unique_scans_n is 100, 200, …, 600 in the sample
+    params = {
+        "q": "unique_scans_n:[200 TO 300]",
+        "langs": ["en"],
+        "facets": ["unique_scans_n"],
+    }
+    _, data = do_search(test_client, req_type, params)
+    # the range filters the products
+    assert data["count"] == 2
+    facet = data["facets"]["unique_scans_n"]
+    # but the bounds of the slider do not shrink to the selected range
+    assert (facet["min"], facet["max"]) == (100, 600)
+    assert (facet["selected_min"], facet["selected_max"]) == ("200", "300")
+
+
+@pytest.mark.parametrize("req_type", GET_POST)
 def test_facets_bad_fields_fails(req_type, test_client):
     params = {"sort_by": "created_t", "langs": ["en"]}
     # non existing field
@@ -445,10 +462,10 @@ def test_facets_bad_fields_fails(req_type, test_client):
     assert "non_existing_field" in resp.text
     # non agg field
     resp, _ = do_search(
-        test_client, req_type, dict(params, facets=["unique_scans_n"]), code=422
+        test_client, req_type, dict(params, facets=["completeness"]), code=422
     )
     assert "Non aggregation field name in facets/charts" in resp.text
-    assert "unique_scans_n" in resp.text
+    assert "completeness" in resp.text
 
 
 @pytest.mark.parametrize("req_type", GET_POST)

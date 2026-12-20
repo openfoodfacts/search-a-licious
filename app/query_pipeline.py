@@ -1,3 +1,5 @@
+from typing import TypeGuard
+
 import luqum.exceptions
 from luqum import tree
 from luqum.thread import parse as thread_safe_parse
@@ -83,6 +85,47 @@ def compute_facets_filters(q: QueryAnalysis) -> QueryAnalysis:
         for field_name, values in filters.items()
     }
     return q.clone(facets_filters=filters)
+
+
+def split_field_range(
+    luqum_tree: tree.Item | None, field_name: str
+) -> tuple[tuple[str, str] | None, tree.Item | None]:
+    """Find the range on a field that filters the whole query, for range facets
+
+    Like compute_facets_filters, only a top AND operation is looked at.
+    Only an inclusive range, like `field:[1 TO 3]`, is found:
+    not `field:{1 TO 3}`, `field:>1` or `field:([1 TO 3])`.
+    The query is not changed.
+
+    :return: the (low, high) bounds of the range, or None if there is none,
+      and the query without this range (None if nothing is left)
+    """
+
+    def is_field_range(item) -> TypeGuard[tree.SearchField]:
+        return (
+            isinstance(item, tree.SearchField)
+            and item.name == field_name
+            and isinstance(item.expr, tree.Range)
+            # a slider selection includes its bounds
+            and item.expr.include_low
+            and item.expr.include_high
+        )
+
+    operation = (
+        luqum_tree
+        if isinstance(luqum_tree, (tree.AndOperation, tree.UnknownOperation))
+        else None
+    )
+    children = list(operation.children) if operation else [luqum_tree]
+    ranges = [child for child in children if is_field_range(child)]
+    if len(ranges) != 1:
+        return None, luqum_tree
+    found = ranges[0]
+    rest = [child for child in children if child is not found]
+    bounds = (str(found.expr.low), str(found.expr.high))
+    if operation is not None and len(rest) > 1:
+        return bounds, type(operation)(*rest)
+    return bounds, rest[0] if rest else None
 
 
 def add_languages_suffix(

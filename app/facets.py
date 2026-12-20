@@ -14,6 +14,8 @@ from ._types import (
     QueryAnalysis,
     SuccessSearchResponse,
 )
+from .query import RANGE_AGG_SUFFIX
+from .query_pipeline import split_field_range
 from .taxonomy_es import get_taxonomy_names
 from .utils import get_logger
 
@@ -192,12 +194,23 @@ def build_facets(
                 key=lambda i_item: (not i_item[1].selected, i_item[0]),
             )
         ]
+        # bounds of a numeric facet, see create_range_aggregation_clauses
+        range_data = aggregations.get(field_name + RANGE_AGG_SUFFIX)
+        stats, selected_range = {}, None
+        if range_data:
+            # a global aggregation wraps the stats when a range is selected
+            stats = range_data.get("filtered", {}).get("stats", range_data)
+            selected_range, _ = split_field_range(query_analysis.luqum_tree, field_name)
         # append our facet information
         facets[field_name] = FacetInfo(
             # TECHDEBT(SAL-TECHDEBT-004): support translated facet display names.
             name=field_name,
             items=facet_items,
             count_error_margin=count_error_margin,
+            min=stats.get("min"),
+            max=stats.get("max"),
+            selected_min=selected_range[0] if selected_range else None,
+            selected_max=selected_range[1] if selected_range else None,
         )
     # translate
     translate_facets_values(lang, facets, index_config)
