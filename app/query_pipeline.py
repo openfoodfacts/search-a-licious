@@ -122,7 +122,8 @@ def split_field_range(
         return None, luqum_tree
     found = ranges[0]
     rest = [child for child in children if child is not found]
-    bounds = (str(found.expr.low), str(found.expr.high))
+    # a negative bound, parsed as a negation, keeps the space before "TO"
+    bounds = (str(found.expr.low).strip(), str(found.expr.high).strip())
     if operation is not None and len(rest) > 1:
         return bounds, type(operation)(*rest)
     return bounds, rest[0] if rest else None

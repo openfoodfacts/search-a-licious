@@ -20,6 +20,10 @@ def _text(luqum_tree):
         ("additives_n:[1 TO 3]", ("1", "3"), None),
         # an open end stays "*"
         ("additives_n:[1 TO *]", ("1", "*"), None),
+        # bounds are kept as written
+        ("additives_n:[-5 TO -1]", ("-5", "-1"), None),
+        ("additives_n:[0.5 TO 0.75]", ("0.5", "0.75"), None),
+        ("additives_n:[3 TO 1]", ("3", "1"), None),
         # no range of this field: the query is not changed
         ("chocolate", None, "chocolate"),
         ("chocolate sugar:[1 TO 3]", None, "chocolate sugar:[1 TO 3]"),

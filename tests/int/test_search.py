@@ -434,21 +434,56 @@ def test_simple_facets(req_type, sample_data, test_client):
     )
 
 
+@pytest.mark.parametrize(
+    "q,count,selected",
+    [
+        ("unique_scans_n:[200 TO 300]", 2, ("200", "300")),
+        # an open end
+        ("unique_scans_n:[200 TO *]", 5, ("200", "*")),
+        # no product in the range: the slider must still be usable
+        ("unique_scans_n:[700 TO 800]", 0, ("700", "800")),
+    ],
+)
 @pytest.mark.parametrize("req_type", GET_POST)
-def test_range_facet_bounds_ignore_own_range(req_type, sample_data, test_client):
+def test_range_facet_bounds_ignore_own_range(
+    req_type, q, count, selected, sample_data, test_client
+):
     # unique_scans_n is 100, 200, …, 600 in the sample
+    params = {"q": q, "langs": ["en"], "facets": ["unique_scans_n"]}
+    _, data = do_search(test_client, req_type, params)
+    # the range filters the products
+    assert data["count"] == count
+    facet = data["facets"]["unique_scans_n"]
+    # but the bounds of the slider do not shrink to the selected range
+    assert (facet["min"], facet["max"]) == (100, 600)
+    assert (facet["selected_min"], facet["selected_max"]) == selected
+
+
+@pytest.mark.parametrize(
+    "req_type,charts",
+    [
+        ("GET", "unique_scans_n"),
+        ("POST", [{"type": "DistributionChart", "field": "unique_scans_n"}]),
+    ],
+)
+def test_range_facet_with_distribution_chart(
+    req_type, charts, sample_data, test_client
+):
     params = {
         "q": "unique_scans_n:[200 TO 300]",
         "langs": ["en"],
         "facets": ["unique_scans_n"],
+        "charts": charts,
     }
     _, data = do_search(test_client, req_type, params)
-    # the range filters the products
-    assert data["count"] == 2
+    # the chart still shows the values of the results
+    values = data["charts"]["unique_scans_n"]["data"][0]["values"]
+    assert sorted((str(v["category"]), v["amount"]) for v in values) == [
+        ("200", 1),
+        ("300", 1),
+    ]
     facet = data["facets"]["unique_scans_n"]
-    # but the bounds of the slider do not shrink to the selected range
     assert (facet["min"], facet["max"]) == (100, 600)
-    assert (facet["selected_min"], facet["selected_max"]) == ("200", "300")
 
 
 @pytest.mark.parametrize("req_type", GET_POST)
