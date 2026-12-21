@@ -22,7 +22,7 @@ from ._types import (
     SearchResponseError,
     SuccessSearchResponse,
 )
-from .config import FieldType, IndexConfig
+from .config import RANGE_AGG_SUFFIX, FieldType, IndexConfig
 from .es_query_builder import FullTextQueryBuilder
 from .es_scripts import get_script_id
 from .exceptions import InvalidLuceneQueryError, UnknownScriptError
@@ -41,9 +41,6 @@ from .query_pipeline import (
 from .utils import get_logger, str_utils
 
 logger = get_logger(__name__)
-
-RANGE_AGG_SUFFIX = "__range"
-"""Suffix of the name of the aggregation for the bounds of a range facet"""
 
 
 def build_elasticsearch_query_builder(config: IndexConfig) -> ElasticsearchQueryBuilder:

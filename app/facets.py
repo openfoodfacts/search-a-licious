@@ -14,7 +14,6 @@ from ._types import (
     QueryAnalysis,
     SuccessSearchResponse,
 )
-from .query import RANGE_AGG_SUFFIX
 from .query_pipeline import split_field_range
 from .taxonomy_es import get_taxonomy_names
 from .utils import get_logger
@@ -195,7 +194,7 @@ def build_facets(
             )
         ]
         # bounds of a numeric facet, see create_range_aggregation_clauses
-        range_data = aggregations.get(field_name + RANGE_AGG_SUFFIX)
+        range_data = aggregations.get(field_name + config.RANGE_AGG_SUFFIX)
         stats, selected_range = {}, None
         if range_data:
             # a global aggregation wraps the stats when a range is selected

@@ -66,6 +66,7 @@ def test_split_field_range_does_not_change_the_query():
         "additives_n:([1 TO 3])",
         "(chocolate additives_n:[1 TO 3])",
         "additives_n:>1",
+        # before resolve_open_ranges, see test_range_facet_bounds_with_comparison
         "additives_n:<=3",
     ],
 )

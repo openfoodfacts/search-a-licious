@@ -95,6 +95,8 @@ def split_field_range(
     Like compute_facets_filters, only a top AND operation is looked at.
     Only an inclusive range, like `field:[1 TO 3]`, is found:
     not `field:{1 TO 3}`, `field:>1` or `field:([1 TO 3])`.
+    `field:>=1` and `field:<=3` are found once resolve_open_ranges
+    has turned them into `field:[1 TO *]` and `field:[* TO 3]`.
     The query is not changed.
 
     :return: the (low, high) bounds of the range, or None if there is none,

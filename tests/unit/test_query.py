@@ -276,6 +276,26 @@ def test_range_facet_bounds_without_selection_use_the_results(
     assert aggs[f"{field}__range"] == {"stats": {"field": field}}
 
 
+@pytest.mark.parametrize(
+    "q,same_as_q",
+    [
+        # the query pipeline turns these comparisons into inclusive ranges,
+        # so they are a slider selection
+        ("chocolate unique_scans_n:<=300", "chocolate unique_scans_n:[* TO 300]"),
+        ("chocolate unique_scans_n:>=200", "chocolate unique_scans_n:[200 TO *]"),
+        # this one excludes its bound, so it is not
+        ("chocolate unique_scans_n:>300", "chocolate unique_scans_n:{300 TO *]"),
+    ],
+)
+def test_range_facet_bounds_with_comparison(
+    q, same_as_q, default_config, default_filter_query_builder
+):
+    facets = ["unique_scans_n"]
+    aggs = _es_query(q, facets, default_filter_query_builder).to_dict()["aggs"]
+    expected = _es_query(same_as_q, facets, default_filter_query_builder)
+    assert aggs == expected.to_dict()["aggs"]
+
+
 def _bounds_filter(aggs, field):
     return aggs[f"{field}__range"]["aggs"]["filtered"]["filter"]
 

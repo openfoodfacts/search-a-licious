@@ -22,6 +22,9 @@ ES_DOCS_URL = "https://www.elastic.co/guide/en/elasticsearch/reference/current"
 # this comes from ES, this is a hard limit at the time of writing
 MAX_SYNONYMS_SETS_RULES = 10000
 
+RANGE_AGG_SUFFIX = "__range"
+"""Suffix of the name of the aggregation for the bounds of a range facet"""
+
 
 class SynonymsStrategy(StrEnum):
     """Strategy to use for synonyms.
@@ -813,6 +816,8 @@ class IndexConfig(BaseModel):
     def ensure_no_fields_use_reserved_name(cls, fields: dict[str, FieldConfig]):
         """Verify that no field name clashes with a reserved name"""
         used_reserved = set(["last_indexed_datetime", "_id"]) & set(fields.keys())
+        # a range facet aggregation is named after its field, with this suffix
+        used_reserved |= {name for name in fields if name.endswith(RANGE_AGG_SUFFIX)}
         if used_reserved:
             raise ValueError(f"The field names {','.join(used_reserved)} are reserved")
         return fields
