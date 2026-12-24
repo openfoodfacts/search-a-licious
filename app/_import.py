@@ -50,6 +50,10 @@ REDIS_READER_TIMEOUT = int(settings.redis_reader_timeout * 1000)
 # an error is about 600 bytes, and there can be thousands of them
 MAX_LOGGED_ERRORS = 10
 
+# Share of the documents of a full import that can fail before the alias is no
+# longer moved to the new index (the previous index then keeps serving).
+DEFAULT_MAX_ERROR_RATIO = 0.05
+
 
 def _error_kind(error: JSONType) -> str:
     """A short name for the kind of an error of an import, to count them.
@@ -685,6 +689,29 @@ def get_redis_updates(es_client: Elasticsearch, index: str, config: IndexConfig)
     return num_errors
 
 
+def _refuse_new_index(
+    num_indexed: int, num_errors: int, max_error_ratio: float
+) -> str | None:
+    """Tell why the new index of a full import must not replace the current one.
+
+    :param num_indexed: the number of documents indexed
+    :param num_errors: the number of documents that failed
+    :param max_error_ratio: the share of failed documents that is accepted
+    :return: the reason, or None if the new index can be used
+    """
+    num_documents = num_indexed + num_errors
+    if num_documents == 0:
+        # nothing to judge, for example an index made only to hold taxonomies
+        return None
+    ratio = num_errors / num_documents
+    if ratio > max_error_ratio:
+        return (
+            f"{num_errors} of {num_documents} documents failed ({ratio:.1%}), "
+            f"more than the {max_error_ratio:.1%} accepted"
+        )
+    return None
+
+
 def run_items_import(
     file_path: Path,
     num_processes: int,
@@ -692,6 +719,7 @@ def run_items_import(
     num_items: int | None = None,
     skip_updates: bool = False,
     partial: bool = False,
+    max_error_ratio: float = DEFAULT_MAX_ERROR_RATIO,
 ):
     """Run a full data import from a JSONL.
 
@@ -710,6 +738,10 @@ def run_items_import(
     :param partial: (exclusive with `skip_updates`),
       if True consider we don't have a full import,
       and directly updates items in current index.
+    :param max_error_ratio: the share of documents that can fail in a full
+      import. Above it, the alias is not moved to the new index,
+      so the previous one keeps serving.
+    :return: the number of errors encountered
     """
     # we need a large timeout as index creation can take a while because of synonyms
     es_client = connection.get_es_client(request_timeout=600)
@@ -792,6 +824,19 @@ def run_items_import(
     # wait for index refresh
     es_client.indices.refresh(index=next_index)
     if not partial:
+        reason = _refuse_new_index(num_indexed, num_errors, max_error_ratio)
+        if reason is not None:
+            logger.error(
+                "The alias %s is NOT moved to the new index %s: %s. "
+                "The previous index keeps serving the searches. "
+                "Fix the errors and import again, or accept them with "
+                "--max-error-ratio. The new index is kept, "
+                "`cleanup-indexes` removes the indexes that are not used.",
+                config.index.name,
+                next_index,
+                reason,
+            )
+            return num_errors
         # make alias point to new index
         update_alias(es_client, next_index, config.index.name)
     if not skip_updates:
