@@ -95,6 +95,23 @@ def test_reserved_field_names(tmpdir):
     assert "_id" in str(excinfo.value)
 
 
+def test_range_aggregation_suffix_is_reserved(tmpdir):
+    """A field name ending like a range facet aggregation would replace its facet"""
+    my_config = tmpdir / "config.yaml"
+    conf_content = BASE_CONFIG.replace(
+        "        # more fields\n",
+        """
+            scans_n__range:
+                type: keyword
+                bucket_agg: true
+""",
+    )
+    open(my_config, "w").write(conf_content)
+    with pytest.raises(ValueError) as excinfo:
+        app.config.Config.from_yaml(my_config)
+    assert "scans_n__range" in str(excinfo.value)
+
+
 NUMERIC_TYPES = [
     "half_float",
     "scaled_float",

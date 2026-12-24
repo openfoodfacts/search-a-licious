@@ -4,6 +4,7 @@ import elastic_transport
 import elasticsearch
 import pytest
 from fastapi.testclient import TestClient
+from luqum.parser import parser
 
 from app import facets
 from app._types import DistributionChart, QueryAnalysis, SuccessSearchResponse
@@ -150,3 +151,81 @@ def test_search_with_facets_is_200_when_name_lookup_fails(
     assert response.status_code == 200
     items = response.json()["facets"]["brands"]["items"]
     assert [i["name"] for i in items] == ["en:kellogg-s", "xx:post"]
+
+
+SCANS_BUCKETS = {
+    "buckets": [{"key": 200, "doc_count": 1}, {"key": 300, "doc_count": 1}],
+    "sum_other_doc_count": 0,
+}
+
+
+def _stats(count, min_, max_):
+    return {"count": count, "min": min_, "max": max_, "avg": None, "sum": 0.0}
+
+
+def _range_facet(config, q, range_aggregation):
+    result = _search_result(
+        {"unique_scans_n": SCANS_BUCKETS, "unique_scans_n__range": range_aggregation}
+    )
+    analysis = QueryAnalysis(luqum_tree=parser.parse(q) if q else None)
+    infos = facets.build_facets(result, analysis, "en", config, ["unique_scans_n"])
+    info = infos["unique_scans_n"]
+    return info.min, info.max, info.selected_min, info.selected_max
+
+
+def test_range_facet_with_selected_range(default_config):
+    # the answer of the global aggregation, used when a range is selected
+    range_aggregation = {
+        "doc_count": 6,
+        "filtered": {"doc_count": 6, "stats": _stats(6, 100.0, 600.0)},
+    }
+    assert _range_facet(
+        default_config, "chocolate unique_scans_n:[200 TO 300]", range_aggregation
+    ) == (
+        100,
+        600,
+        "200",
+        "300",
+    )
+
+
+def test_range_facet_without_selected_range(default_config):
+    # the answer of the stats aggregation, used when there is no range selected
+    assert _range_facet(default_config, "chocolate", _stats(2, 200.0, 300.0)) == (
+        200,
+        300,
+        None,
+        None,
+    )
+
+
+def test_range_facet_with_exclusive_range(default_config):
+    # an exclusive range is not shown as a selection of the slider
+    assert _range_facet(
+        default_config, "unique_scans_n:{200 TO 300}", _stats(1, 250.0, 250.0)
+    ) == (250, 250, None, None)
+
+
+def test_range_facet_without_values(default_config):
+    assert _range_facet(default_config, None, _stats(0, None, None)) == (
+        None,
+        None,
+        None,
+        None,
+    )
+
+
+def test_facet_without_range(default_config, monkeypatch):
+    monkeypatch.setattr(facets, "get_taxonomy_names", lambda items, config: {})
+    result = _search_result({"brands": BRAND_BUCKETS})
+
+    info = facets.build_facets(
+        result, QueryAnalysis(), "en", default_config, ["brands"]
+    )["brands"]
+
+    assert (info.min, info.max, info.selected_min, info.selected_max) == (
+        None,
+        None,
+        None,
+        None,
+    )

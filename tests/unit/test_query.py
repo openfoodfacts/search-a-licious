@@ -216,6 +216,156 @@ def test_build_search_query(
     assert data == expected_result
 
 
+def _es_query(q, facets, es_query_builder, **kwargs):
+    params = SearchParameters(q=q, langs=["en"], facets=facets, **kwargs)
+    return build_search_query(params, es_query_builder=es_query_builder).es_query
+
+
+@pytest.mark.parametrize(
+    "q,bounds_q",
+    [
+        # the bounds ignore the selected range of the facet itself…
+        ("chocolate unique_scans_n:[200 TO 300]", "chocolate"),
+        # …but not the rest of the query
+        (
+            "chocolate unique_scans_n:[200 TO 300] scans_n:[1 TO 5]",
+            "chocolate scans_n:[1 TO 5]",
+        ),
+    ],
+)
+def test_range_facet_bounds_aggregation(
+    q, bounds_q, default_config, default_filter_query_builder
+):
+    aggs = _es_query(q, ["unique_scans_n"], default_filter_query_builder).to_dict()[
+        "aggs"
+    ]
+    # the counts of the values are still there, for facets and charts
+    assert aggs["unique_scans_n"] == {"terms": {"field": "unique_scans_n"}}
+    # the bounds: all documents, filtered by the query without its own range
+    bounds_query = _es_query(bounds_q, None, default_filter_query_builder)
+    assert aggs["unique_scans_n__range"] == {
+        "global": {},
+        "aggs": {
+            "filtered": {
+                "filter": bounds_query.to_dict()["query"],
+                "aggs": {"stats": {"stats": {"field": "unique_scans_n"}}},
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "q,facets,field",
+    [
+        ("chocolate", ["unique_scans_n"], "unique_scans_n"),
+        # an exclusive range is not a slider selection
+        ("chocolate unique_scans_n:{200 TO 300}", ["unique_scans_n"], "unique_scans_n"),
+        # the range selected on another facet is part of the results
+        (
+            "chocolate unique_scans_n:[200 TO 300]",
+            ["unique_scans_n", "scans_n"],
+            "scans_n",
+        ),
+    ],
+)
+def test_range_facet_bounds_without_selection_use_the_results(
+    q, facets, field, default_config, default_filter_query_builder
+):
+    aggs = _es_query(q, facets, default_filter_query_builder).to_dict()["aggs"]
+    # no need of a costly global aggregation
+    assert aggs[f"{field}__range"] == {"stats": {"field": field}}
+
+
+@pytest.mark.parametrize(
+    "q,same_as_q",
+    [
+        # the query pipeline turns these comparisons into inclusive ranges,
+        # so they are a slider selection
+        ("chocolate unique_scans_n:<=300", "chocolate unique_scans_n:[* TO 300]"),
+        ("chocolate unique_scans_n:>=200", "chocolate unique_scans_n:[200 TO *]"),
+        # this one excludes its bound, so it is not
+        ("chocolate unique_scans_n:>300", "chocolate unique_scans_n:{300 TO *]"),
+    ],
+)
+def test_range_facet_bounds_with_comparison(
+    q, same_as_q, default_config, default_filter_query_builder
+):
+    facets = ["unique_scans_n"]
+    aggs = _es_query(q, facets, default_filter_query_builder).to_dict()["aggs"]
+    expected = _es_query(same_as_q, facets, default_filter_query_builder)
+    assert aggs == expected.to_dict()["aggs"]
+
+
+def _bounds_filter(aggs, field):
+    return aggs[f"{field}__range"]["aggs"]["filtered"]["filter"]
+
+
+def test_range_facet_bounds_with_two_selected_ranges(
+    default_config, default_filter_query_builder
+):
+    q = "chocolate unique_scans_n:[200 TO 300] scans_n:[1 TO 5]"
+    aggs = _es_query(
+        q, ["unique_scans_n", "scans_n"], default_filter_query_builder
+    ).to_dict()["aggs"]
+    # each facet ignores its own range only
+    for field, bounds_q in [
+        ("unique_scans_n", "chocolate scans_n:[1 TO 5]"),
+        ("scans_n", "chocolate unique_scans_n:[200 TO 300]"),
+    ]:
+        expected = _es_query(bounds_q, None, default_filter_query_builder)
+        assert _bounds_filter(aggs, field) == expected.to_dict()["query"]
+
+
+@pytest.mark.parametrize(
+    "q",
+    ["chocolate unique_scans_n:[-5 TO 3]", "chocolate unique_scans_n:[0.5 TO 0.75]"],
+)
+def test_range_facet_bounds_with_negative_or_decimal_range(
+    q, default_config, default_filter_query_builder
+):
+    aggs = _es_query(q, ["unique_scans_n"], default_filter_query_builder).to_dict()[
+        "aggs"
+    ]
+    expected = _es_query("chocolate", None, default_filter_query_builder)
+    assert _bounds_filter(aggs, "unique_scans_n") == expected.to_dict()["query"]
+
+
+def test_range_facet_bounds_with_phrase_boost(
+    default_config, default_filter_query_builder
+):
+    # phrase boosting changes the query tree before the range is looked for
+    aggs = _es_query(
+        "dark chocolate unique_scans_n:[200 TO 300]",
+        ["unique_scans_n"],
+        default_filter_query_builder,
+        boost_phrase=True,
+    ).to_dict()["aggs"]
+    bounds_filter = str(_bounds_filter(aggs, "unique_scans_n"))
+    assert "dark chocolate" in bounds_filter
+    assert "unique_scans_n" not in bounds_filter
+
+
+def test_range_facet_bounds_aggregation_without_query(
+    default_config, default_filter_query_builder
+):
+    aggs = _es_query(
+        "unique_scans_n:[200 TO 300]", ["unique_scans_n"], default_filter_query_builder
+    ).to_dict()["aggs"]
+    # nothing left but the range: the bounds are computed on all documents
+    assert aggs["unique_scans_n__range"]["aggs"]["filtered"]["filter"] == {
+        "match_all": {}
+    }
+
+
+def test_no_range_facet_bounds_for_non_numeric_fields(
+    default_config, default_filter_query_builder
+):
+    aggs = _es_query(
+        "chocolate", ["nutrition_grades"], default_filter_query_builder
+    ).to_dict()["aggs"]
+    assert set(aggs) == {"nutrition_grades"}
+
+
 @pytest.mark.parametrize(
     "specific_params, error_msg",
     [

@@ -1,8 +1,11 @@
+from typing import Callable
+
 import elastic_transport
 import elasticsearch
 import luqum.exceptions
 from elasticsearch_dsl import A, Q, Search
 from elasticsearch_dsl.aggs import Agg
+from luqum import tree
 from luqum.elasticsearch.schema import SchemaAnalyzer
 from luqum.elasticsearch.visitor import ElasticsearchQueryBuilder
 
@@ -19,7 +22,7 @@ from ._types import (
     SearchResponseError,
     SuccessSearchResponse,
 )
-from .config import FieldType, IndexConfig
+from .config import RANGE_AGG_SUFFIX, FieldType, IndexConfig
 from .es_query_builder import FullTextQueryBuilder
 from .es_scripts import get_script_id
 from .exceptions import InvalidLuceneQueryError, UnknownScriptError
@@ -33,6 +36,7 @@ from .query_pipeline import (
     parse_query,
     resolve_open_ranges,
     resolve_unknown_operation,
+    split_field_range,
 )
 from .utils import get_logger, str_utils
 
@@ -118,6 +122,37 @@ def create_aggregation_clauses(
             if field.bucket_agg:
                 # TODO - aggregation might depend on agg type or field type
                 clauses[field.name] = A("terms", field=field.name)
+    return clauses
+
+
+def create_range_aggregation_clauses(
+    config: IndexConfig,
+    fields: set[str],
+    luqum_tree: tree.Item | None,
+    to_es_query: Callable[[tree.Item], JSONType],
+) -> dict[str, Agg]:
+    """Create aggregations for the bounds (min and max) of the numeric facets
+
+    The bounds ignore the range selected on the facet itself,
+    so that this range can be widened again.
+    """
+    clauses = {}
+    for field_name in fields:
+        field = config.fields[field_name]
+        if not (field.bucket_agg and field.type.is_numeric()):
+            continue
+        stats = A("stats", field=field.name)
+        selected, rest = split_field_range(luqum_tree, field.name)
+        if selected is None:
+            # the results are what we want: no need of a costly global aggregation
+            clauses[field.name + RANGE_AGG_SUFFIX] = stats
+            continue
+        # all documents, filtered by the query without this range
+        bounds_filter = Q("match_all") if rest is None else to_es_query(rest)
+        clauses[field.name + RANGE_AGG_SUFFIX] = A(
+            "global",
+            aggs={"filtered": A("filter", filter=bounds_filter, aggs={"stats": stats})},
+        )
     return clauses
 
 
@@ -236,6 +271,14 @@ def build_es_query(
                 ]
             )
         for agg_name, agg in create_aggregation_clauses(config, agg_fields).items():
+            es_query.aggs.bucket(agg_name, agg)
+        range_clauses = create_range_aggregation_clauses(
+            config,
+            set(params.facets or []),
+            analysis.luqum_tree,
+            lambda luqum_tree: es_query_builder(luqum_tree, config, params.langs),
+        )
+        for agg_name, agg in range_clauses.items():
             es_query.aggs.bucket(agg_name, agg)
         es_query = es_query.extra(
             size=params.page_size,
