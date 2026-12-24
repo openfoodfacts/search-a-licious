@@ -73,7 +73,7 @@
     "prettier": "^2.6.2",
     "rimraf": "^6.1.5",
     "rollup": "^2.80.0",
-    "rollup-plugin-summary": "^1.4.3",
+    "rollup-plugin-summary": "^3.0.1",
     "typescript": "~5.9.3"
   },
   "customElements": "public/dist/custom-elements.json",
