@@ -45,6 +45,12 @@ create_external_volumes:
 		${DOCKER} volume create --driver=local "$$vol_name" ; \
 	done;
 
+# max time to wait for the API to answer on /health after a deploy, in seconds
+API_WAIT_SECONDS ?= 120
+
+# check that every service has a running container, then that the API really
+# answers: its /health checks Elasticsearch and Redis. It is asked from inside
+# the container, as the port published on the host differs between environments.
 livecheck:
 	@echo "🔎 livecheck services…" ; \
 	exit_code=0; \
@@ -57,6 +63,21 @@ livecheck:
 		echo "$$service: UP"; \
 	fi \
 	done; \
+	if [ $$exit_code -eq 0 ]; then \
+		echo "Waiting for the API to answer on /health (up to ${API_WAIT_SECONDS}s) …"; \
+		start=$$(date +%s); \
+		until ${DOCKER_COMPOSE} exec -T api curl -fsS --max-time 10 http://localhost:8000/health >/dev/null 2>&1; do \
+			if [ $$(($$(date +%s) - start)) -ge ${API_WAIT_SECONDS} ]; then \
+				echo "api: DOWN, /health does not answer after ${API_WAIT_SECONDS}s"; \
+				${DOCKER_COMPOSE} exec -T api curl -sS --max-time 10 http://localhost:8000/health || true; echo; \
+				exit_code=1; \
+				break; \
+			fi; \
+			echo "The API is not ready yet, waiting …"; \
+			sleep 5; \
+		done; \
+		[ $$exit_code -eq 0 ] && echo "api: /health answers"; \
+	fi; \
 	[ $$exit_code -eq 0 ] && echo "Success !"; \
 	exit $$exit_code;
 
