@@ -705,8 +705,11 @@ def test_gen_taxonomy_documents_synonyms_without_name(default_config: IndexConfi
 
 
 @contextmanager
-def _mock_full_import():
-    """Mock everything of a full import but the catch-up and the alias update"""
+def _mock_full_import(num_indexed: int = 0):
+    """Mock everything of a full import but the catch-up and the alias update
+
+    :param num_indexed: the number of documents the import process indexes
+    """
     pool = MagicMock()
     pool.return_value.__enter__.return_value = pool.return_value
     with (
@@ -714,7 +717,7 @@ def _mock_full_import():
         patch("app._import.generate_index_object"),
         patch("app._import.wait_index_health"),
         patch("app._import.Pool", pool),
-        patch("app._import.import_parallel", return_value=(0, 0, [])),
+        patch("app._import.import_parallel", return_value=(0, num_indexed, [])),
         patch("app._import.update_alias") as update_alias_mock,
     ):
         yield update_alias_mock
@@ -735,9 +738,19 @@ def test_run_items_import_does_not_publish_empty_index_without_catch_up(
 
 
 def test_run_items_import_skip_updates_still_publishes(default_config: IndexConfig):
-    with _mock_full_import() as update_alias_mock:
+    with _mock_full_import(num_indexed=1) as update_alias_mock:
         run_items_import(Path("items.jsonl"), 1, default_config, skip_updates=True)
     update_alias_mock.assert_called_once()
+
+
+def test_run_items_import_does_not_publish_an_empty_index(default_config: IndexConfig):
+    """With nothing indexed the alias stays on the previous index, and it fails"""
+    with _mock_full_import(num_indexed=0) as update_alias_mock:
+        num_errors = run_items_import(
+            Path("items.jsonl"), 1, default_config, skip_updates=True
+        )
+    update_alias_mock.assert_not_called()
+    assert num_errors == 1
 
 
 def test_reset_checkpoint_after_import(default_config: IndexConfig):

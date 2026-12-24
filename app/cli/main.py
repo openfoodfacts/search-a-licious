@@ -66,6 +66,20 @@ def import_data(
             """
         ),
     ),
+    max_error_ratio: Optional[float] = typer.Option(
+        default=None,
+        min=0,
+        max=1,
+        help=cd_(
+            """Share of the documents of a full import that can fail.
+
+            Above it (0.05, that is 5%, by default), or if no document is
+            indexed, the alias is not moved to the new index:
+            the previous one keeps serving.
+            Use 1 to accept any number of failed documents.
+            """
+        ),
+    ),
     num_processes: int = typer.Option(
         default=2, help="How many import processes to run in parallel"
     ),
@@ -94,14 +108,19 @@ def import_data(
     A document that can not be prepared or indexed is skipped and reported:
     it is logged and counted as an error, and the command then exits with a
     non-zero code.
+
+    A full import does not replace the index being served if too many documents
+    failed (see `--max-error-ratio`), or if none was indexed.
     """
     import time
 
-    from app._import import run_items_import
+    from app._import import DEFAULT_MAX_ERROR_RATIO, run_items_import
     from app.utils import get_logger
 
     logger = get_logger()
 
+    if max_error_ratio is None:
+        max_error_ratio = DEFAULT_MAX_ERROR_RATIO
     start_time = time.perf_counter()
     index_id, index_config = _get_index_config(config_path, index_id)
     num_errors = run_items_import(
@@ -111,6 +130,7 @@ def import_data(
         num_items=num_items,
         skip_updates=skip_updates,
         partial=partial,
+        max_error_ratio=max_error_ratio,
     )
     end_time = time.perf_counter()
     logger.info("Import time: %s seconds", end_time - start_time)
