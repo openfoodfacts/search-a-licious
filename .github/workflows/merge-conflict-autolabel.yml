@@ -1,8 +1,8 @@
 name: "💥 Auto-Label Merge Conflicts on PRs"
 on:
   push:
-  pull_request_target:
-    types: [synchronize]
+  schedule:
+    - cron: '*/30 * * * *'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
