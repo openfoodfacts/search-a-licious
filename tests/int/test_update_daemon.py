@@ -20,6 +20,7 @@ from app.checkpoints import (
     stream_id_from_timestamp_ms,
     updates_state_key,
 )
+from app.config import Config, RedisStreamConfig
 from app.config import settings as app_settings
 
 STREAM_NAME = "product_updates_off"
@@ -486,3 +487,174 @@ def test_update_daemon_waits_for_empty_index_to_be_populated(
         runner.stop()
 
     assert es_connection.exists(index="test_off", id="10000000000007")
+
+
+FLAVOUR_STREAM_NAME = "product_updates_flavour"
+FLAVOUR_INDEX_NAME = "test_off_flavour"
+BULK_STREAM_NAME = "product_updates_off_bulk"
+
+
+@pytest.fixture
+def two_indexes_config(test_off_config, es_connection, redis_client):
+    """The test configuration with a second index, which does not exist yet"""
+    off = test_off_config.indices["test_off"]
+    flavour = off.model_copy(
+        deep=True,
+        update={
+            "index": off.index.model_copy(update={"name": FLAVOUR_INDEX_NAME}),
+            "redis_stream_name": FLAVOUR_STREAM_NAME,
+        },
+    )
+
+    def _clean():
+        es_connection.options(ignore_status=404).indices.delete(
+            index=FLAVOUR_INDEX_NAME
+        )
+        redis_client.delete(
+            FLAVOUR_STREAM_NAME,
+            checkpoint_key(FLAVOUR_STREAM_NAME, FLAVOUR_INDEX_NAME),
+            updates_state_key(FLAVOUR_STREAM_NAME, FLAVOUR_INDEX_NAME),
+        )
+
+    _clean()
+    yield Config(
+        indices={"test_off": off, "test_off_flavour": flavour},
+        default_index="test_off",
+    )
+    _clean()
+
+
+def test_update_daemon_reads_streams_by_priority(
+    test_off_config, es_connection, redis_client, stop_events, synonyms_created
+):
+    """A bulk stream of the same index is read once the main stream is empty,
+    even if its events are older"""
+    from tests.cli_utils import runner_invoke
+
+    result = runner_invoke(
+        "import", "/opt/search/tests/int/data/test_off_data.jsonl", "--skip-updates"
+    )
+    assert result.exit_code == 0
+    # the bulk stream is first, so that only the priority makes it come last
+    off = test_off_config.indices["test_off"].model_copy(
+        update={
+            "redis_stream_name": None,
+            "redis_streams": [
+                RedisStreamConfig(name=BULK_STREAM_NAME, priority=1),
+                RedisStreamConfig(name=STREAM_NAME),
+            ],
+        }
+    )
+    config = Config(indices={"test_off": off}, default_index="test_off")
+    bulk_keys = (
+        BULK_STREAM_NAME,
+        checkpoint_key(BULK_STREAM_NAME, INDEX_NAME),
+        updates_state_key(BULK_STREAM_NAME, INDEX_NAME),
+    )
+    _reset_stream(redis_client)
+    redis_client.delete(*bulk_keys)
+    bulk_id = _index_stream_id(es_connection, offset_ms=1000)
+    main_id = _index_stream_id(es_connection, offset_ms=2000)
+    redis_client.xadd(
+        BULK_STREAM_NAME, _document("10000000000020", 1700000020), id=bulk_id
+    )
+    redis_client.xadd(STREAM_NAME, _document("10000000000021", 1700000021), id=main_id)
+
+    indexed: list[str] = []
+    real_index = es_connection.index
+
+    def recording_index(*args, **kwargs):
+        indexed.append(kwargs["id"])
+        return real_index(*args, **kwargs)
+
+    try:
+        # the daemon runs in a thread, with its own client: give it this one
+        with (
+            patch.object(es_connection, "index", side_effect=recording_index),
+            patch.object(
+                app_updates.connection, "get_es_client", return_value=es_connection
+            ),
+        ):
+            _run_daemon_until(
+                config,
+                lambda: (
+                    get_checkpoint(redis_client, BULK_STREAM_NAME, INDEX_NAME)
+                    == bulk_id
+                    and get_checkpoint(redis_client, STREAM_NAME, INDEX_NAME) == main_id
+                ),
+                "daemon did not process both streams",
+                stop_events,
+            )
+    finally:
+        redis_client.delete(*bulk_keys)
+
+    assert indexed == ["10000000000021", "10000000000020"]
+
+
+def test_update_daemon_updates_several_indexes(
+    two_indexes_config, es_connection, redis_client, stop_events, synonyms_created
+):
+    """Each stream updates its index, and an index that does not exist yet does
+    not delay the others"""
+    from tests.cli_utils import runner_invoke
+
+    result = runner_invoke(
+        "import", "/opt/search/tests/int/data/test_off_data.jsonl", "--skip-updates"
+    )
+    assert result.exit_code == 0
+    _reset_stream(redis_client)
+    event_id = _index_stream_id(es_connection, offset_ms=1000)
+    redis_client.xadd(STREAM_NAME, _document("10000000000008", 1700000008), id=event_id)
+
+    runner = DaemonRunner(two_indexes_config)
+    runner.start()
+    try:
+        runner.wait(
+            lambda: es_connection.exists(index=INDEX_NAME, id="10000000000008"),
+            "the first index was not updated while the second one did not exist",
+        )
+
+        # the second index is created, as an import would do
+        es_connection.indices.create(
+            index=FLAVOUR_INDEX_NAME,
+            mappings={
+                "properties": {
+                    "last_modified_t": {"type": "date", "format": "epoch_second"}
+                }
+            },
+        )
+        es_connection.index(
+            index=FLAVOUR_INDEX_NAME,
+            id="20000000000000",
+            document={"last_modified_t": 1700000000},
+            refresh=True,
+        )
+        flavour_event_id = _index_stream_id(
+            es_connection, offset_ms=1000, index_name=FLAVOUR_INDEX_NAME
+        )
+        redis_client.xadd(
+            FLAVOUR_STREAM_NAME,
+            _document("20000000000001", 1700000001),
+            id=flavour_event_id,
+        )
+        runner.wait(
+            lambda: es_connection.exists(index=FLAVOUR_INDEX_NAME, id="20000000000001"),
+            "the second index was not updated once it was populated",
+            timeout=45,
+        )
+        runner.wait(
+            lambda: (
+                get_checkpoint(redis_client, FLAVOUR_STREAM_NAME, FLAVOUR_INDEX_NAME)
+                == flavour_event_id
+            ),
+            "the checkpoint of the second stream was not persisted",
+        )
+    finally:
+        assert stop_events, "daemon did not install its signal handlers"
+        stop_events[-1].set()
+        runner.stop()
+
+    # each event went to its own index only
+    assert not es_connection.exists(index=INDEX_NAME, id="20000000000001")
+    assert not es_connection.exists(index=FLAVOUR_INDEX_NAME, id="10000000000008")
+    assert get_checkpoint(redis_client, STREAM_NAME, INDEX_NAME) == event_id

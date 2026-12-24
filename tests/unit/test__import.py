@@ -27,7 +27,7 @@ from app._import import (
     update_alias,
 )
 from app._types import FetcherResult, FetcherStatus, JSONType
-from app.config import Config, IndexConfig
+from app.config import Config, IndexConfig, RedisStreamConfig
 from app.indexing import DocumentProcessor
 from app.taxonomy import Taxonomy, TaxonomyNode
 from app.updates import reset_checkpoint_after_import
@@ -941,3 +941,204 @@ def test_run_items_import_counts_documents_that_fail(
     assert num_errors == 1
     assert "document_preparation_error" in caplog.text
     assert "'id': '002'" in caplog.text
+
+
+def test_get_new_updates_keeps_a_cursor_per_stream(default_config):
+    redis_client = MagicMock()
+    redis_client.xread.side_effect = [
+        [
+            ("stream_a", [("1629878400001-0", {"code": "1"})]),
+            ("stream_b", [("1629878400002-0", {"code": "2"})]),
+        ],
+        [("stream_b", [("1629878400003-0", {"code": "3"})])],
+        [],
+    ]
+    cursors: list[dict[str, str]] = []
+
+    def restart_requested() -> bool:
+        cursors.append(dict(redis_client.xread.call_args.kwargs["streams"]))
+        # ask to stop reading after the third read
+        return len(cursors) == 3
+
+    fetcher = MagicMock()
+    fetcher.fetch_document.return_value = FetcherResult(
+        status=FetcherStatus.FOUND, document={"code": "1"}
+    )
+    updates = list(
+        get_new_updates(
+            redis_client,
+            ["stream_a", "stream_b"],
+            id_field_names={"stream_a": "code", "stream_b": "code"},
+            document_fetchers={"stream_a": fetcher, "stream_b": fetcher},
+            min_ids={"stream_a": "1629878400000-0", "stream_b": "1629878400000-0"},
+            restart_requested=restart_requested,
+        )
+    )
+
+    assert [(stream, stream_id) for stream, _, stream_id, _ in updates] == [
+        ("stream_a", "1629878400001-0"),
+        ("stream_b", "1629878400002-0"),
+        ("stream_b", "1629878400003-0"),
+    ]
+    assert cursors == [
+        # the cursors after the events of each read were consumed
+        {"stream_a": "1629878400001-0", "stream_b": "1629878400002-0"},
+        {"stream_a": "1629878400001-0", "stream_b": "1629878400003-0"},
+        {"stream_a": "1629878400001-0", "stream_b": "1629878400003-0"},
+    ]
+    assert redis_client.xread.call_count == 3
+
+
+class FakeStreams:
+    """The XREAD of Redis: every stream with events after its cursor answers"""
+
+    def __init__(self, stop_event: threading.Event, **events: list[int]):
+        self.stop_event = stop_event
+        self.events = events
+
+    def xread(self, streams, block, count):
+        response = []
+        for name, cursor in streams.items():
+            after = int(cursor.split("-")[0])
+            batch = [
+                (f"{i}-0", {"code": f"{name}-{i}"})
+                for i in self.events[name]
+                if i > after
+            ][:count]
+            if batch:
+                response.append((name, batch))
+        if not response:
+            self.stop_event.set()
+        return response
+
+
+def _read_by_priority(
+    priorities: dict[str, int], batch_size: int = 2, **events: list[int]
+):
+    """Return (redis, reader, entries reported as read) for these streams"""
+    stop_event = threading.Event()
+    redis_client = FakeStreams(stop_event, **events)
+    fetcher = MagicMock()
+    fetcher.fetch_document.return_value = FetcherResult(
+        status=FetcherStatus.FOUND, document={}
+    )
+    read: list[str] = []
+    reader = get_new_updates(
+        cast(Redis, redis_client),
+        list(events),
+        id_field_names={name: "code" for name in events},
+        document_fetchers={name: fetcher for name in events},
+        min_ids={name: "0-0" for name in events},
+        batch_size=batch_size,
+        stop_event=stop_event,
+        on_batch_read=lambda name, batch: read.extend([name] * len(batch)),
+        priorities=priorities,
+    )
+    return redis_client, reader, read
+
+
+def _names_and_ids(updates):
+    return [(name, stream_id) for name, _, stream_id, _ in updates]
+
+
+def test_get_new_updates_reads_lower_priority_once_the_higher_one_is_empty():
+    _, reader, read = _read_by_priority(
+        {"main": 0, "bulk": 1}, bulk=[1, 2], main=[3, 4, 5]
+    )
+
+    assert _names_and_ids(reader) == [
+        ("main", "3-0"),
+        ("main", "4-0"),
+        ("main", "5-0"),
+        # left aside while "main" had events, and not lost
+        ("bulk", "1-0"),
+        ("bulk", "2-0"),
+    ]
+    # the events left aside are not counted as read
+    assert read == ["main"] * 3 + ["bulk"] * 2
+
+
+def test_get_new_updates_goes_back_to_higher_priority_after_one_batch():
+    redis_client, reader, _ = _read_by_priority(
+        {"main": 0, "bulk": 1}, bulk=[1, 2, 3, 4, 5], main=[]
+    )
+    first = [next(reader)]
+    # an update arrives while the bulk backlog is being processed
+    redis_client.events["main"].append(10)
+
+    assert _names_and_ids(first + list(reader)) == [
+        ("bulk", "1-0"),
+        # the batch in progress is finished first
+        ("bulk", "2-0"),
+        ("main", "10-0"),
+        ("bulk", "3-0"),
+        ("bulk", "4-0"),
+        ("bulk", "5-0"),
+    ]
+
+
+@pytest.mark.parametrize("priorities", [{}, {"first": 1, "second": 1}])
+def test_get_new_updates_reads_streams_of_same_priority_together(priorities):
+    _, reader, _ = _read_by_priority(priorities, first=[1, 2, 3], second=[4])
+
+    assert _names_and_ids(reader) == [
+        ("first", "1-0"),
+        ("first", "2-0"),
+        ("second", "4-0"),
+        ("first", "3-0"),
+    ]
+
+
+def _with_bulk_stream(config: IndexConfig) -> IndexConfig:
+    return config.model_copy(
+        update={"redis_streams": [RedisStreamConfig(name="bulk", priority=1)]}
+    )
+
+
+def test_get_redis_updates_catches_up_every_stream(default_config: IndexConfig):
+    """The updates of all the streams are applied to the new index"""
+    with (
+        patch("app._import.Index"),
+        patch("app._import.load_document_fetcher"),
+        patch(
+            "app._import.get_redis_products", MagicMock(return_value=iter([]))
+        ) as products,
+        patch(
+            "app._import.get_last_indexed_timestamp_ms",
+            MagicMock(return_value=1629878400000),
+        ),
+        # consume the documents, as the real helper does
+        patch(
+            "app._import.parallel_bulk",
+            MagicMock(side_effect=lambda _, docs, **kwargs: list(docs)),
+        ),
+    ):
+        get_redis_updates(MagicMock(), "idx", _with_bulk_stream(default_config))
+
+    assert [c.args[0] for c in products.call_args_list] == [
+        "product_updates_off",
+        "bulk",
+    ]
+
+
+def test_reset_checkpoint_after_import_of_every_stream(default_config: IndexConfig):
+    redis_client_mock = MagicMock()
+    with (
+        patch(
+            "app.updates.connection.get_redis_client",
+            MagicMock(return_value=redis_client_mock),
+        ),
+        patch(
+            "app.updates.get_last_indexed_timestamp_ms",
+            MagicMock(return_value=1629878400123),
+        ),
+    ):
+        reset_checkpoint_after_import(MagicMock(), _with_bulk_stream(default_config))
+
+    assert [c.args for c in redis_client_mock.set.call_args_list] == [
+        (
+            "searchalicious:checkpoint:product_updates_off:openfoodfacts",
+            "1629878400123-0",
+        ),
+        ("searchalicious:checkpoint:bulk:openfoodfacts", "1629878400123-0"),
+    ]

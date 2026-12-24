@@ -22,6 +22,7 @@ For each indexe the main sections are:
 * fields: the fields you want to put in the index, their type and other configurations
 * taxonomy: definitions of taxonomies that are used by this index
 * redis_stream_name and document_fetcher: if you use continuous updates, you will need to define one
+  (see [How to update the index](./how-to-update-index.md) to read several streams with priorities)
 * preprocessor and result_processor are two fields enabling to handle specificities of your dataset.
 * scripts: to use sort by script (see [How to use scripts](./how-to-use-scripts.md))
 

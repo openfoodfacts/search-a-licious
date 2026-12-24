@@ -571,6 +571,26 @@ Through this settings, you can tweak some of the index settings.
 """
 
 
+class RedisStreamConfig(BaseModel):
+    """A Redis stream of document updates, with its priority."""
+
+    model_config = {"extra": "forbid"}
+
+    name: Annotated[str, Field(description="Name of the Redis stream")]
+    priority: Annotated[
+        int,
+        Field(
+            ge=0,
+            description=cd_(
+                """Priority of the stream, 0 being the highest.
+
+                A stream is only read when all the streams with a smaller number,
+                of any index, have no event to process."""
+            ),
+        ),
+    ] = 0
+
+
 class IndexConfig(BaseModel):
     """This object gives configuration for one index.
 
@@ -765,10 +785,33 @@ class IndexConfig(BaseModel):
 
                 The stream  IDs must be time-based (the Redis * default)
                 and must use the same clock domain as the `last_modified_field`.
+
+                This stream has the priority 0, the highest one.
                 """
             )
         ),
     ] = None
+
+    redis_streams: Annotated[
+        list[RedisStreamConfig],
+        Field(
+            description=cd_(
+                """Other Redis streams to read document updates from, each with a priority.
+
+                Use it for instance for a stream of bulk updates, that must not delay
+                the other updates. The same rules as for `redis_stream_name` apply
+                to the stream IDs.
+                """
+            )
+        ),
+    ] = Field(default_factory=list)
+
+    def redis_stream_priorities(self) -> list[tuple[str, int]]:
+        """Return the (name, priority) of all the Redis streams of this index"""
+        streams = [(stream.name, stream.priority) for stream in self.redis_streams]
+        if self.redis_stream_name is not None:
+            streams.insert(0, (self.redis_stream_name, 0))
+        return streams
 
     @model_validator(mode="after")
     def taxonomy_name_should_be_defined(self):
@@ -915,11 +958,11 @@ class Config(BaseModel):
 
     @model_validator(mode="after")
     def redis_stream_name_should_be_unique(self):
-        """Validator that checks that every redis_stream_name is unique."""
+        """Validator that checks that every Redis stream name is unique."""
         redis_stream_names = [
-            index.redis_stream_name
+            name
             for index in self.indices.values()
-            if index.redis_stream_name is not None
+            for name, _ in index.redis_stream_priorities()
         ]
         if len(redis_stream_names) != len(set(redis_stream_names)):
             raise ValueError("redis_stream_name should be unique")
