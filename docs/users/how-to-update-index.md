@@ -21,7 +21,7 @@ A document that can not be prepared or indexed is skipped, not fatal.
 It is logged and counted, and the command exits with a non-zero code if there was any.
 
 A full import writes to a new index and only switches the alias to it at the end.
-If more than 5% of the documents failed, or none was indexed, the alias is **not** switched:
+If more than 5% of the documents failed, the alias is **not** switched:
 the previous index keeps serving, and the new one is kept to look at it
 (`cleanup-indexes` removes the indexes that are not used).
 Use `--max-error-ratio` to change the share that is accepted (`1` accepts any number of failed documents).

@@ -73,8 +73,8 @@ def import_data(
         help=cd_(
             """Share of the documents of a full import that can fail.
 
-            Above it (0.05, that is 5%, by default), or if no document is
-            indexed, the alias is not moved to the new index:
+            Above it (0.05, that is 5%, by default),
+            the alias is not moved to the new index:
             the previous one keeps serving.
             Use 1 to accept any number of failed documents.
             """
@@ -110,7 +110,7 @@ def import_data(
     non-zero code.
 
     A full import does not replace the index being served if too many documents
-    failed (see `--max-error-ratio`), or if none was indexed.
+    failed (see `--max-error-ratio`).
     """
     import time
 

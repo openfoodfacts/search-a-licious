@@ -699,9 +699,10 @@ def _refuse_new_index(
     :param max_error_ratio: the share of failed documents that is accepted
     :return: the reason, or None if the new index can be used
     """
-    if num_indexed == 0:
-        return "no document was indexed"
     num_documents = num_indexed + num_errors
+    if num_documents == 0:
+        # nothing to judge, for example an index made only to hold taxonomies
+        return None
     ratio = num_errors / num_documents
     if ratio > max_error_ratio:
         return (
@@ -738,8 +739,8 @@ def run_items_import(
       if True consider we don't have a full import,
       and directly updates items in current index.
     :param max_error_ratio: the share of documents that can fail in a full
-      import. Above it, or if no document was indexed, the alias is not moved
-      to the new index, so the previous one keeps serving.
+      import. Above it, the alias is not moved to the new index,
+      so the previous one keeps serving.
     :return: the number of errors encountered
     """
     # we need a large timeout as index creation can take a while because of synonyms
@@ -835,8 +836,7 @@ def run_items_import(
                 next_index,
                 reason,
             )
-            # the caller must see a failure, even if there was no error
-            return max(num_errors, 1)
+            return num_errors
         # make alias point to new index
         update_alias(es_client, next_index, config.index.name)
     if not skip_updates:

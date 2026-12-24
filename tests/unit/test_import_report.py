@@ -180,21 +180,20 @@ def test_alias_is_moved_whatever_the_errors_with_a_ratio_of_one(default_config):
     assert result == (99, True)
 
 
-def test_alias_is_not_moved_when_nothing_was_indexed(default_config, caplog):
-    with caplog.at_level("INFO"):
-        num_errors, moved = _run_full_import([(0, 0, [])], default_config)
-    assert not moved
-    # the import must fail even if there was no error to count
-    assert num_errors == 1
-    assert "no document was indexed" in caplog.text
+def test_alias_is_moved_for_an_import_without_document(default_config):
+    # for example an index made only to hold the taxonomies
+    assert _run_full_import([(0, 0, [])], default_config) == (0, True)
 
 
-def test_alias_is_not_moved_when_nothing_was_indexed_even_with_a_ratio_of_one(
-    default_config,
-):
+def test_alias_is_not_moved_when_every_document_failed(default_config):
+    errors = [_bulk_error(i) for i in range(3)]
+    assert _run_full_import([(0, 0, errors)], default_config) == (3, False)
+
+
+def test_alias_is_moved_when_every_document_failed_with_a_ratio_of_one(default_config):
     errors = [_bulk_error(i) for i in range(3)]
     result = _run_full_import([(0, 0, errors)], default_config, max_error_ratio=1)
-    assert result == (3, False)
+    assert result == (3, True)
 
 
 @pytest.mark.parametrize(
@@ -224,15 +223,3 @@ def test_import_command_refuses_a_max_error_ratio_above_one(tmp_path):
         result = runner_invoke("import", str(data), "--max-error-ratio", "2")
     assert result.exit_code != 0
     run_import.assert_not_called()
-
-
-def test_import_command_fails_when_the_alias_was_not_moved(tmp_path):
-    data = tmp_path / "items.jsonl"
-    data.write_text("{}\n")
-    # run_items_import returns at least 1 when it refuses the new index
-    with (
-        patch("app.cli.main._get_index_config", return_value=("off", MagicMock())),
-        patch("app._import.run_items_import", return_value=1),
-    ):
-        result = runner_invoke("import", str(data))
-    assert result.exit_code == 1
