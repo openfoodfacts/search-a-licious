@@ -78,3 +78,99 @@ def test_completion(q, taxonomies, langs, results, test_client, synonyms_created
         (option["id"], option["text"], int(option["score"])) for option in options
     ]
     assert completions == results
+
+
+@pytest.mark.parametrize(
+    "q,taxonomies,langs,results",
+    [
+        # partial words, in order
+        (
+            "choc bis",
+            "categories",
+            "en",
+            [
+                ("en:chocolate-biscuits", "Chocolate biscuits", 1),
+                (
+                    "en:digestives-covered-with-chocolate",
+                    "Chocolate-covered biscuits",
+                    1,
+                ),
+            ],
+        ),
+        (
+            "bis cak",
+            "categories",
+            "en",
+            [("en:biscuits-and-cakes", "Biscuits and cakes", 1)],
+        ),
+        (
+            "bev sug",
+            "categories",
+            "en",
+            [("en:sweetened-beverages", "Beverages with added sugar", 1)],
+        ),
+        # inside a name
+        (
+            "cakes",
+            "categories",
+            "en",
+            [("en:biscuits-and-cakes", "Biscuits and cakes", 2)],
+        ),
+        # synonyms starting with the input first, each group sorted by name
+        (
+            "bis",
+            "categories",
+            "en",
+            [
+                ("en:biscuits", "Biscuits", 3),
+                ("en:biscuits-and-cakes", "Biscuits and cakes", 3),
+                ("en:biscuits-and-crackers", "Biscuits and crackers", 3),
+                ("en:chocolate-biscuits", "Biscuit with chocolate", 3),
+                (
+                    "en:digestives-covered-with-chocolate",
+                    "Chocolate-covered biscuits",
+                    2,
+                ),
+                ("en:shortbread-cookies", "Shortbread pastry biscuit", 2),
+            ],
+        ),
+        # accents and case are ignored
+        (
+            "CREME cafe",
+            "categories",
+            "fr",
+            [("en:coffee-creamy-puddings", "Crèmes dessert café", 1)],
+        ),
+        # only the requested taxonomies
+        ("cakes", "labels", "en", []),
+        # nothing to search
+        ("!!", "categories", "en", []),
+    ],
+)
+def test_completion_contains(
+    q, taxonomies, langs, results, test_client, synonyms_created
+):
+    response = test_client.get(
+        "/autocomplete",
+        params={
+            "q": q,
+            "langs": langs,
+            "taxonomy_names": taxonomies,
+            "match": "contains",
+        },
+    )
+    assert response.status_code == 200
+    options = response.json()["options"]
+    assert [
+        (option["id"], option["text"], option["score"]) for option in options
+    ] == results
+
+
+def test_completion_contains_size(test_client, synonyms_created):
+    response = test_client.get(
+        "/autocomplete?q=bis&taxonomy_names=categories&match=contains&size=2"
+    )
+    assert [option["id"] for option in response.json()["options"]] == [
+        "en:biscuits",
+        "en:biscuits-and-cakes",
+    ]
