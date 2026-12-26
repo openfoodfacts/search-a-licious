@@ -5,6 +5,7 @@ import elastic_transport
 import elasticsearch
 import pytest
 import starlette.status as status
+from elasticsearch_dsl import AttrDict
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -248,7 +249,7 @@ def _suggestion_response(**scores_by_lang: list[float]):
                                 _source={
                                     "id": f"en:{lang}-{i}",
                                     "taxonomy_name": "categories",
-                                    "name": types.SimpleNamespace(en=f"{lang} {i}"),
+                                    "name": AttrDict({"en": f"{lang} {i}"}),
                                 },
                             )
                             for i, score in enumerate(scores)

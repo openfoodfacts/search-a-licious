@@ -54,6 +54,21 @@ def get_taxonomy_names(
     return translations
 
 
+def get_best_name(names: dict[str, str], id: str, langs: list[str]) -> str | None:
+    """Choose the name to display for a taxonomy entry
+
+    :param names: the names of the entry, by language
+    :param id: the id of the entry, its prefix is the main language of the entry
+    :param langs: the languages wanted, by order of preference
+    :return: the name in the first language of `langs` that has one,
+      or else in the main language of the entry, or else in english
+    """
+    for lang in [*langs, id.split(":", 1)[0], "en"]:
+        if name := names.get(lang):
+            return name
+    return None
+
+
 def _normalize_synonym(token: str) -> str:
     """Normalize a synonym,
 

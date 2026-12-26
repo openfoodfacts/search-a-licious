@@ -68,6 +68,10 @@ and `fuzziness` (none by default). With more than one index in the configuration
 
     /autocomplete?q=choc&taxonomy_names=categories,labels&langs=fr
 
+In each option, `text` is the synonym that matched, and `name` is the name of the entry
+in the first of the `langs` that has one. If none has, it is the name in the language of the entry
+(the prefix of its id), or else in English.
+
 A taxonomy name that is not configured is not an error:
 you just get no options. If you get none, check the spelling first
 (for example `brands`, not `brand` or `brands_tags`).

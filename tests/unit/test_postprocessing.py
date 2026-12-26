@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from elasticsearch_dsl import Search
+from elasticsearch_dsl import AttrDict, Search
 from elasticsearch_dsl.response import Response
 
 from app.config import Config
@@ -212,7 +212,7 @@ def _option(id_, taxonomy_name, score, **names):
         _source={
             "id": id_,
             "taxonomy_name": taxonomy_name,
-            "name": SimpleNamespace(**names),
+            "name": AttrDict(names),
         },
     )
 
@@ -269,3 +269,25 @@ def test_options_are_sorted_by_score():
     )
     options = process_taxonomy_completion_response(response, "x", ["en"])["options"]
     assert [o["id"] for o in options] == ["en:b", "en:a"]
+
+
+@pytest.mark.parametrize(
+    "id_,names,langs,expected",
+    [
+        # the second language asked, when there is no name in the first one
+        ("en:potato-flours", {"en": "Potato flours"}, ["de", "en"], "Potato flours"),
+        ("en:x", {"en": "X in en", "fr": "X in fr"}, ["de", "fr"], "X in fr"),
+        # the language of the entry, when there is no name in the languages asked
+        ("fr:farine", {"en": "Flour", "fr": "Farine"}, ["de"], "Farine"),
+        # english, when there is no name in the language of the entry
+        ("xx:flour", {"en": "Flour", "fr": "Farine"}, ["de"], "Flour"),
+        # the text that matched, when there is nothing better
+        ("de:mehl", {"fr": "Farine"}, ["es"], "matching text"),
+    ],
+)
+def test_name_falls_back_to_another_language(id_, names, langs, expected):
+    option = _option(id_, "categories", 5.0, **names)
+    option.text = "matching text"
+    response = _response(**{langs[0]: [option]})
+    options = process_taxonomy_completion_response(response, "x", langs)["options"]
+    assert [o["name"] for o in options] == [expected]
