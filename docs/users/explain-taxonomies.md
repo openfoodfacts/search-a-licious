@@ -70,7 +70,7 @@ and `fuzziness` (none by default). With more than one index in the configuration
 
 In each option, `text` is the synonym that matched, and `name` is the name of the entry
 in the first of the `langs` that has one. If none has, it is the name in the language of the entry
-(the prefix of its id), or else in English.
+(the prefix of its id), or else in English. If it has no name in any of these, `name` is the same as `text`.
 
 A taxonomy name that is not configured is not an error:
 you just get no options. If you get none, check the spelling first
