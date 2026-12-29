@@ -69,6 +69,20 @@ def test_exact_match_precedes_higher_scoring_prefix():
     assert result["options"][0]["id"] == "en:milk"
 
 
+def test_exact_synonym_in_a_second_language_counts_after_deduplication():
+    french = _option("en:chocolate", "categories", 5.0, fr="Chocolats")
+    french.text = "Chocolat"
+    response = _response(
+        en=[
+            _option("en:cakes", "categories", 9.0, en="Chocolate cakes"),
+            _option("en:chocolate", "categories", 5.0, en="Chocolate", fr="Chocolats"),
+        ],
+        fr=[french],
+    )
+    result = process_taxonomy_completion_response(response, "chocolat", ["fr", "en"], 2)
+    assert [o["id"] for o in result["options"]] == ["en:chocolate", "en:cakes"]
+
+
 def test_options_are_sorted_by_score():
     response = _response(
         en=[
