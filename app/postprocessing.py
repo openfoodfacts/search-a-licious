@@ -104,7 +104,11 @@ def process_taxonomy_completion_response(
                     "taxonomy_name": option._source["taxonomy_name"],
                 }
                 options.append(result)
-    # highest score first
-    options = sorted(options, key=lambda option: option["score"], reverse=True)
+    # The score reflects the taxonomy ID length, not how much the user typed.
+    query = input.casefold()
+    options.sort(
+        key=lambda option: (option["text"].casefold() == query, option["score"]),
+        reverse=True,
+    )
     output["options"] = options if size is None else options[:size]
     return output

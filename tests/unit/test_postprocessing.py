@@ -58,6 +58,17 @@ def test_same_entry_found_in_several_languages_is_merged():
     assert options[0]["name"] == "Lait"
 
 
+def test_exact_match_precedes_higher_scoring_prefix():
+    response = _response(
+        en=[
+            _option("en:milk-chocolate", "categories", 9.0, en="Milk chocolate"),
+            _option("en:milk", "categories", 5.0, en="Milk"),
+        ]
+    )
+    result = process_taxonomy_completion_response(response, "milk", ["en"], size=1)
+    assert result["options"][0]["id"] == "en:milk"
+
+
 def test_options_are_sorted_by_score():
     response = _response(
         en=[
