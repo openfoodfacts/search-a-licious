@@ -3,11 +3,7 @@ import {customElement, property, queryAssignedNodes} from 'lit/decorators.js';
 import {repeat} from 'lit/directives/repeat.js';
 import {DebounceMixin} from './mixins/debounce';
 import {SearchaliciousTermsMixin} from './mixins/suggestions-ctl';
-import {
-  getTaxonomyName,
-  removeLangFromTermId,
-  unquoteTerm,
-} from './utils/taxonomies';
+import {getTaxonomyName, unquoteTerm} from './utils/taxonomies';
 import {SearchActionMixin} from './mixins/search-action';
 import {FACET_TERM_OTHER} from './utils/constants';
 import {QueryOperator, SearchaliciousEvents} from './utils/enums';
@@ -391,7 +387,8 @@ export class SearchaliciousTermsFacet extends SearchActionMixin(
 
     const options = (this.terms || []).map((term) => {
       return {
-        value: removeLangFromTermId(term.id),
+        // keep the language prefix: values are stored with it in the index
+        value: term.id,
         label: this.termLabel(term),
         id: term.id,
         input: term.input,
