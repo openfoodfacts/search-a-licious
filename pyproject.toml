@@ -61,9 +61,9 @@ exclude = '''(?x)(
 package-mode = false
 
 [tool.poetry.group.dev.dependencies]
-coverage = { extras = ["toml"], version = "^7.18.0" }
+coverage = { extras = ["toml"], version = "^7.18.1" }
 factory-boy = "^3.3.3"
-httpx2 = "^2.18.1"
+httpx2 = "^2.18.2"
 mypy = "^2.5.0"
 pre-commit = "^4.7.0"
 pytest = "^9.1.1"
