@@ -121,3 +121,42 @@ def test_bucket_agg_is_accepted_on_every_numeric_type(field_type):
 def test_bucket_agg_is_refused_on_text():
     with pytest.raises(ValueError, match="bucket_agg"):
         app.config.FieldConfig(type="text", bucket_agg=True)
+
+
+STREAMS_CONFIG = BASE_CONFIG.replace(
+    "        supported_langs:",
+    """        redis_stream_name: main
+        redis_streams:
+          - name: bulk
+            priority: 1
+          - name: extra
+        supported_langs:""",
+)
+
+
+def _load_config(tmp_path, content: str):
+    config_file = tmp_path / "config.yml"
+    config_file.write_text(content)
+    return app.config.Config.from_yaml(config_file)
+
+
+def test_redis_stream_priorities(tmp_path):
+    config = _load_config(tmp_path, STREAMS_CONFIG)
+    assert config.indices["test"].redis_stream_priorities() == [
+        ("main", 0),
+        ("bulk", 1),
+        ("extra", 0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "old, new, error",
+    [
+        ("- name: bulk", "- name: main", "should be unique"),
+        ("priority: 1", "priority: -1", "greater than or equal to 0"),
+        ("priority: 1", "priorty: 1", "Extra inputs are not permitted"),
+    ],
+)
+def test_redis_streams_errors(tmp_path, old, new, error):
+    with pytest.raises(ValueError, match=error):
+        _load_config(tmp_path, STREAMS_CONFIG.replace(old, new))

@@ -5,7 +5,7 @@ from elasticsearch_dsl.connections import connections
 
 from app import health
 from app.checkpoints import updates_state_key
-from app.config import Config
+from app.config import Config, RedisStreamConfig
 
 
 @pytest.fixture
@@ -122,6 +122,24 @@ def test_updates_state_failure_is_not_fatal(default_global_config: Config):
     assert ok
     assert details["streams"] == []
     assert "update daemon state unavailable" in details["error"]
+
+
+def test_updates_state_reports_every_stream(default_global_config: Config):
+    off = default_global_config.indices["off"]
+    streams = off.model_copy(
+        update={"redis_streams": [RedisStreamConfig(name="bulk", priority=1)]}
+    )
+    config = Config(indices={"off": streams}, default_index="off")
+    with (
+        _patched_redis(None),
+        mock.patch.object(health, "get_config", return_value=config),
+    ):
+        _, details = health.test_updates_state()
+
+    assert [(s["index"], s["stream"]) for s in details["streams"]] == [
+        ("off", "product_updates_off"),
+        ("off", "bulk"),
+    ]
 
 
 def test_updates_state_reads_the_key_written_by_the_daemon(

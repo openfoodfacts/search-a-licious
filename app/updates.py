@@ -232,7 +232,9 @@ def retry_delay(attempt: int) -> float:
     :param attempt: the number of retries already performed (0 for the first)
     :return: the delay in seconds
     """
-    delay = min(RETRY_INITIAL_DELAY * (2**attempt), RETRY_MAX_DELAY)
+    # the exponent is bounded: after about a thousand attempts, ``2**attempt``
+    # is too large to be multiplied by a float
+    delay = min(RETRY_INITIAL_DELAY * (2 ** min(attempt, 30)), RETRY_MAX_DELAY)
     jitter = delay * RETRY_JITTER
     return max(0.0, delay + random.uniform(-jitter, jitter))
 
@@ -390,16 +392,14 @@ def index_result_and_track_event(
     return stream_id
 
 
-def wait_for_start_position(
+def get_start_position(
     redis_client: Redis,
     es_client: Elasticsearch,
     stream_name: str,
     index_name: str,
     last_modified_field_name: str,
-    stop_event: threading.Event,
 ) -> str | None:
-    """Wait for the index to be populated, then return the stream ID to start
-    reading from.
+    """Return the stream ID to start reading from, if it is known yet.
 
     The position is read from the persisted checkpoint. If there is none (first
     run, or checkpoint deleted), it is derived from the most recent document of
@@ -407,9 +407,9 @@ def wait_for_start_position(
     not lost.
 
     Deriving that position requires the index to be populated (usually by an
-    import). As long as it is empty, the daemon waits: starting from the end of
-    the stream instead would silently drop the events published meanwhile.
-    A stop request interrupts the wait.
+    import). As long as it is empty, there is no position: starting from the
+    end of the stream instead would silently drop the events published
+    meanwhile.
 
     :param redis_client: the Redis client
     :param es_client: the Elasticsearch client
@@ -417,9 +417,8 @@ def wait_for_start_position(
     :param index_name: the name of the index alias the events are written to
     :param last_modified_field_name: the field holding the last modification
         timestamp of the documents
-    :param stop_event: if set while waiting for the index, give up
-    :return: the stream ID to start from, or ``None`` if the daemon was asked
-        to stop while the index was still empty
+    :return: the stream ID to start from, or ``None`` if the index is empty or
+        not available yet
     """
     checkpoint = get_checkpoint(redis_client, stream_name, index_name)
     if checkpoint is not None:
@@ -431,37 +430,87 @@ def wait_for_start_position(
         )
         return checkpoint
 
+    try:
+        last_indexed_ms = get_last_indexed_timestamp_ms(
+            es_client, index_name, last_modified_field_name
+        )
+    except Exception as exc:
+        if not (isinstance(exc, NotFoundError) or is_retryable_error(exc)):
+            raise
+        logger.info("Index %s is not available yet: %s", index_name, exc)
+        return None
+    if last_indexed_ms is None:
+        return None
+    start_id = stream_id_from_timestamp_ms(last_indexed_ms)
+    # Persist immediately: the derived position is meaningful, and this
+    # avoids querying Elasticsearch again on every restart.
+    set_checkpoint(redis_client, stream_name, index_name, start_id)
+    logger.info(
+        "No checkpoint for stream %s and index %s, starting from the "
+        "last indexed document (%s)",
+        stream_name,
+        index_name,
+        start_id,
+    )
+    return start_id
+
+
+def get_start_positions(
+    redis_client: Redis,
+    es_client: Elasticsearch,
+    stream_index_configs: dict[str, IndexConfig],
+) -> dict[str, str]:
+    """Return the start position of the streams that can be read now.
+
+    :param redis_client: the Redis client
+    :param es_client: the Elasticsearch client
+    :param stream_index_configs: the index configuration of each stream
+    :return: the stream ID to start reading from, for each stream whose
+        position is known (see :func:`get_start_position`)
+    """
+    positions: dict[str, str] = {}
+    for stream_name, index_config in stream_index_configs.items():
+        start_id = get_start_position(
+            redis_client,
+            es_client,
+            stream_name,
+            index_config.index.name,
+            index_config.index.last_modified_field_name,
+        )
+        if start_id is not None:
+            positions[stream_name] = start_id
+    return positions
+
+
+def wait_for_start_positions(
+    redis_client: Redis,
+    es_client: Elasticsearch,
+    stream_index_configs: dict[str, IndexConfig],
+    stop_event: threading.Event,
+) -> dict[str, str] | None:
+    """Wait until at least one stream can be read.
+
+    An index that is still empty must not delay the updates of the other
+    indexes: the streams that are not ready are left out of the result.
+
+    :param redis_client: the Redis client
+    :param es_client: the Elasticsearch client
+    :param stream_index_configs: the index configuration of each stream
+    :param stop_event: if set while waiting, give up
+    :return: the stream ID to start reading from, for each ready stream, or
+        ``None`` if the daemon was asked to stop while no stream was ready
+    """
     attempt = 0
     while not stop_event.is_set():
-        try:
-            last_indexed_ms = get_last_indexed_timestamp_ms(
-                es_client, index_name, last_modified_field_name
-            )
-        except Exception as exc:
-            if not (isinstance(exc, NotFoundError) or is_retryable_error(exc)):
-                raise
-            logger.info("Index %s is not available yet: %s", index_name, exc)
-            last_indexed_ms = None
-        if last_indexed_ms is not None:
-            start_id = stream_id_from_timestamp_ms(last_indexed_ms)
-            # Persist immediately: the derived position is meaningful, and this
-            # avoids querying Elasticsearch again on every restart.
-            set_checkpoint(redis_client, stream_name, index_name, start_id)
-            logger.info(
-                "No checkpoint for stream %s and index %s, starting from the "
-                "last indexed document (%s)",
-                stream_name,
-                index_name,
-                start_id,
-            )
-            return start_id
+        positions = get_start_positions(redis_client, es_client, stream_index_configs)
+        if positions:
+            return positions
         delay = retry_delay(attempt)
         attempt += 1
         logger.info(
-            "No checkpoint and no document yet for stream %s and index %s: "
-            "waiting for the index to be populated (checked in %.0fs)",
-            stream_name,
-            index_name,
+            "No checkpoint and no document yet for streams %s: "
+            "waiting for an index to be populated (checked in %.0fs)",
+            ", ".join(stream_index_configs),
             delay,
         )
         if stop_event.wait(delay):
@@ -486,7 +535,8 @@ def reset_checkpoint_after_import(
     :param es_client: the Elasticsearch client
     :param config: the index configuration used for the import
     """
-    if config.redis_stream_name is None:
+    stream_names = [name for name, _ in config.redis_stream_priorities()]
+    if not stream_names:
         logger.info("Redis updates are disabled for index %s", config.index.name)
         return
     try:
@@ -506,15 +556,14 @@ def reset_checkpoint_after_import(
             / 1000
             * 2
         )
-        set_checkpoint(
-            redis_client, config.redis_stream_name, config.index.name, stream_id
-        )
-        logger.info(
-            "Update checkpoint for stream %s and index %s set to %s",
-            config.redis_stream_name,
-            config.index.name,
-            stream_id,
-        )
+        for stream_name in stream_names:
+            set_checkpoint(redis_client, stream_name, config.index.name, stream_id)
+            logger.info(
+                "Update checkpoint for stream %s and index %s set to %s",
+                stream_name,
+                config.index.name,
+                stream_id,
+            )
     except Exception as exc:
         logger.warning("Could not reset the update checkpoint: %s", exc)
 
@@ -536,38 +585,46 @@ def _install_signal_handlers(stop_event: threading.Event) -> None:
         signal.signal(sig, _handler)
 
 
-def _init_min_ids(
-    redis_client: Redis,
-    es_client: Elasticsearch,
-    stream_index_configs: dict[str, IndexConfig],
-    stop_event: threading.Event,
-) -> dict[str, str] | None:
-    """Read the start position of each stream from the persisted checkpoints.
+class WaitingStreams:
+    """Check from time to time the streams that can not be read yet.
 
-    Checkpoints are read once at startup. After that, the daemon keeps track
-    of its position itself and persists it after each handled event.
-
-    :param redis_client: the Redis client
-    :param es_client: the Elasticsearch client
-    :param stream_index_configs: the index configuration of each stream
-    :param stop_event: if set while waiting for an index, give up
-    :return: the stream ID to start reading from, for each stream, or ``None``
-        if a stop was requested before an index was ready
+    The checks are spaced with the same backoff as the retries, as an index can
+    stay empty for a long time (e.g. before its first import).
     """
-    min_ids: dict[str, str] = {}
-    for stream_name, index_config in stream_index_configs.items():
-        start_id = wait_for_start_position(
-            redis_client,
-            es_client,
-            stream_name,
-            index_config.index.name,
-            index_config.index.last_modified_field_name,
-            stop_event,
-        )
-        if start_id is None:
-            return None
-        min_ids[stream_name] = start_id
-    return min_ids
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """
+        :param clock: the clock used to measure elapsed time
+        """
+        self.clock = clock
+        self._attempt = 0
+        self._next_check: float | None = None
+
+    def find_ready(
+        self,
+        redis_client: Redis,
+        es_client: Elasticsearch,
+        waiting: dict[str, IndexConfig],
+    ) -> dict[str, str]:
+        """Return the start position of the waiting streams that became ready.
+
+        :param redis_client: the Redis client
+        :param es_client: the Elasticsearch client
+        :param waiting: the index configuration of each stream not read yet
+        :return: the start position of each stream that can now be read, empty
+            if none can or if it is too early to check again
+        """
+        if not waiting:
+            return {}
+        now = self.clock()
+        if self._next_check is None:
+            self._next_check = now + retry_delay(self._attempt)
+        if now < self._next_check:
+            return {}
+        positions = get_start_positions(redis_client, es_client, waiting)
+        self._attempt = 0 if positions else self._attempt + 1
+        self._next_check = now + retry_delay(self._attempt)
+        return positions
 
 
 def _init_state_recorders(
@@ -580,15 +637,15 @@ def _init_state_recorders(
     :param redis_client: the Redis client
     :param stream_index_configs: the index configuration of each stream
     :param min_ids: the stream ID the daemon starts reading from, for each
-        stream
-    :return: the state recorder of each stream, initialized with the start
-        position and no pending event
+        stream that is read
+    :return: the state recorder of each of these streams, initialized with the
+        start position and no pending event
     """
     state_recorders = {
         stream_name: UpdatesStateRecorder(
-            redis_client, stream_name, index_config.index.name
+            redis_client, stream_name, stream_index_configs[stream_name].index.name
         )
-        for stream_name, index_config in stream_index_configs.items()
+        for stream_name in min_ids
     }
     for stream_name, recorder in state_recorders.items():
         recorder.set(min_ids[stream_name], 0)
@@ -605,8 +662,13 @@ def _consume_streams(
     state_recorders: dict[str, UpdatesStateRecorder],
     min_ids: dict[str, str] | None,
     stop_event: threading.Event,
+    priorities: dict[str, int],
 ) -> None:
     """Read the streams and track the events until a stop is requested.
+
+    Only the streams with a start position are read. The other ones are checked
+    from time to time, and the reader is rebuilt to include them as soon as
+    their position is known.
 
     If the generator fails (e.g. a Redis error during xread), it is rebuilt
     from the persisted checkpoints: the events of the in-flight batch that
@@ -620,10 +682,13 @@ def _consume_streams(
     :param document_fetchers: the document fetcher of each stream
     :param id_field_names: the name of the ID field of each stream
     :param stream_index_configs: the index configuration of each stream
-    :param state_recorders: the processing state recorder of each stream
-    :param min_ids: the stream ID to start reading from, for each stream
+    :param state_recorders: the processing state recorder of each read stream,
+        completed when another stream starts to be read
+    :param min_ids: the stream ID to start reading from, for each read stream
     :param stop_event: the event requesting a clean stop
+    :param priorities: the priority of each stream, 0 being the highest
     """
+    waiting_streams = WaitingStreams()
 
     def flush_state_if_due() -> None:
         for recorder in state_recorders.values():
@@ -634,20 +699,47 @@ def _consume_streams(
     ) -> None:
         state_recorders[stream_name].add_pending(len(entries))
 
+    def add_recorders(positions: dict[str, str]) -> None:
+        new_positions = {
+            stream_name: position
+            for stream_name, position in positions.items()
+            if stream_name not in state_recorders
+        }
+        state_recorders.update(
+            _init_state_recorders(redis_client, stream_index_configs, new_positions)
+        )
+
+    def read_ready_streams() -> bool:
+        # called between two batches: the events read so far are all handled
+        assert min_ids is not None
+        positions = waiting_streams.find_ready(
+            redis_client,
+            es_client,
+            {
+                stream_name: index_config
+                for stream_name, index_config in stream_index_configs.items()
+                if stream_name not in min_ids
+            },
+        )
+        min_ids.update(positions)
+        add_recorders(positions)
+        return bool(positions)
+
     attempt = 0
     while not stop_event.is_set():
         try:
             if min_ids is None:
                 # ask for min_ids to be re-read from the persisted checkpoints
-                min_ids = _init_min_ids(
+                min_ids = wait_for_start_positions(
                     redis_client, es_client, stream_index_configs, stop_event
                 )
                 if min_ids is None:
                     logger.info("Stop requested before the index was ready, exiting")
                     return
+                add_recorders(min_ids)
             new_updates_iterator = get_new_updates(
                 redis_client,
-                list(id_field_names.keys()),
+                list(min_ids),
                 id_field_names=id_field_names,
                 document_fetchers=document_fetchers,
                 min_ids=min_ids,
@@ -656,6 +748,8 @@ def _consume_streams(
                 # its final value instead of waiting for the next event.
                 on_batch_end=flush_state_if_due,
                 on_batch_read=track_pending_entries,
+                restart_requested=read_ready_streams,
+                priorities=priorities,
             )
             for stream_name, _, stream_id, result in new_updates_iterator:
                 recorder = state_recorders[stream_name]
@@ -712,16 +806,19 @@ def _consume_streams(
 def run_update_daemon(config: Config) -> None:
     """Run the update import daemon.
 
-    This daemon listens to the Redis stream containing information about
+    This daemon listens to the Redis streams containing information about
     updated documents, fetches the full document and indexes it in
-    Elasticsearch.
+    Elasticsearch. Each index has its own streams (``redis_stream_name`` and
+    ``redis_streams``), and a single daemon reads them all, a stream of lower
+    priority being read only when the ones of higher priority are empty.
 
     Its position in the stream is persisted in Redis (see
     :mod:`app.checkpoints`) after each handled event, so that a restart resumes
     where it stopped instead of skipping the events published meanwhile.
     Transient Elasticsearch/Redis errors are retried with a backoff instead of
-    crashing the process. If the index is empty and there is no checkpoint yet,
-    it waits for the import to populate the index before starting.
+    crashing the process. If an index is empty and there is no checkpoint yet,
+    its stream is only read once an import has populated the index; the other
+    streams are not delayed.
 
     :param config: the configuration to use
     """
@@ -744,17 +841,15 @@ def run_update_daemon(config: Config) -> None:
         logger.error("Could not connect to Redis")
         return
 
-    if len(list(config.indices)) != 1:
-        raise ValueError("Only one index is supported")
-
     processors: dict[str, DocumentProcessor] = {}
     document_fetchers: dict[str, BaseDocumentFetcher] = {}
     id_field_names: dict[str, str] = {}
     stream_index_configs: dict[str, IndexConfig] = {}
+    priorities: dict[str, int] = {}
 
     for index_config in config.indices.values():
-        stream_name = index_config.redis_stream_name
-        if stream_name is not None:
+        for stream_name, priority in index_config.redis_stream_priorities():
+            priorities[stream_name] = priority
             processors[stream_name] = DocumentProcessor(index_config)
             document_fetchers[stream_name] = load_document_fetcher(index_config)
             id_field_names[stream_name] = index_config.index.id_field_name
@@ -767,7 +862,9 @@ def run_update_daemon(config: Config) -> None:
     stop_event = threading.Event()
     _install_signal_handlers(stop_event)
 
-    min_ids = _init_min_ids(redis_client, es_client, stream_index_configs, stop_event)
+    min_ids = wait_for_start_positions(
+        redis_client, es_client, stream_index_configs, stop_event
+    )
     if min_ids is None:
         logger.info("Stop requested before the index was ready, exiting")
         return
@@ -784,6 +881,7 @@ def run_update_daemon(config: Config) -> None:
         state_recorders,
         min_ids,
         stop_event,
+        priorities,
     )
 
     # Flush the state one last time without throttling
