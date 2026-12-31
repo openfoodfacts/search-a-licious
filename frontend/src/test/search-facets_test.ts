@@ -110,5 +110,20 @@ suite('filters coming from taxonomy suggestions', () => {
 
       assert.equal(facet.searchFilter(), filter);
     });
+
+    test(`a term added after a search without results ${title}`, async () => {
+      const {el, facet} = await facets();
+      // the API only returns the selected values, without a count
+      for (const selected of ['Typed text', 'en:typed-id']) {
+        facet.infos = {
+          name: term.taxonomy_name,
+          items: [{key: selected, name: selected, count: null, selected: true}],
+        } as unknown as SearchaliciousTermsFacet['infos'];
+        await facet.updateComplete;
+        facet.reset(false);
+        el.selectTermByTaxonomy(term.taxonomy_name, term.id);
+        assert.equal(facet.searchFilter(), filter);
+      }
+    });
   }
 });
