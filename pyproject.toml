@@ -61,15 +61,15 @@ exclude = '''(?x)(
 package-mode = false
 
 [tool.poetry.group.dev.dependencies]
-coverage = { extras = ["toml"], version = "^7.18.0" }
+coverage = { extras = ["toml"], version = "^7.18.1" }
 factory-boy = "^3.3.3"
-httpx2 = "^2.18.1"
+httpx2 = "^2.18.2"
 mypy = "^2.5.0"
 pre-commit = "^4.7.0"
 pytest = "^9.1.1"
 pytest-cov = "^7.1.0"
 types-cachetools = "^7.0.0.20260713"
-types-pyyaml = "^6.0.12.20261220"
+types-pyyaml = "^6.0.12.20261226"
 types-requests = "^2.33.0.20261006"
 
 [tool.poetry.group.docs.dependencies]
