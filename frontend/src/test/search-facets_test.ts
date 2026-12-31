@@ -21,67 +21,94 @@ const oliveOils = {
   taxonomy_name: 'categories',
 };
 
+const carrefour = {
+  id: 'fr:carrefour',
+  text: 'Carrefour',
+  name: 'Carrefour',
+  input: 'carr',
+  taxonomy_name: 'stores',
+};
+
+// a field with prefixed values, and one without
+const cases = [
+  {
+    term: oliveOils,
+    key: 'en:milks',
+    title: 'keeps its language prefix',
+    filter: 'categories:"en:olive-oils"',
+  },
+  {
+    term: carrefour,
+    key: 'Tesco',
+    title: 'loses its prefix if the values of the facet have none',
+    filter: 'stores:carrefour',
+  },
+];
+
 suite('filters coming from taxonomy suggestions', () => {
   const originalFetch = window.fetch;
-
-  setup(() => {
-    window.fetch = (async () =>
-      new Response(
-        JSON.stringify({options: [oliveOils]})
-      )) as typeof window.fetch;
-  });
 
   teardown(() => {
     window.fetch = originalFetch;
   });
 
-  const facets = async () =>
-    (await fixture(html`
-      <searchalicious-facets>
-        <searchalicious-facet-terms
-          name="categories"
-          show-other
-        ></searchalicious-facet-terms>
-      </searchalicious-facets>
-    `)) as SearchaliciousFacets;
+  for (const {term, key, title, filter} of cases) {
+    const facets = async () => {
+      const el = (await fixture(html`
+        <searchalicious-facets>
+          <searchalicious-facet-terms
+            name=${term.taxonomy_name}
+            show-other
+          ></searchalicious-facet-terms>
+        </searchalicious-facets>
+      `)) as SearchaliciousFacets;
+      const facet = el.querySelector(
+        'searchalicious-facet-terms'
+      ) as SearchaliciousTermsFacet;
+      // do not launch a search, we only look at the filter
+      facet._launchSearch = async () => {};
+      facet.infos = {
+        name: term.taxonomy_name,
+        items: [
+          {key, name: key, count: 1, selected: false},
+          {key: '--other--', name: 'Other', count: 1, selected: false},
+        ],
+      } as unknown as SearchaliciousTermsFacet['infos'];
+      await facet.updateComplete;
+      return {el, facet};
+    };
 
-  const termsFacet = (el: SearchaliciousFacets) =>
-    el.querySelector('searchalicious-facet-terms') as SearchaliciousTermsFacet;
+    test(`a term added to a facet ${title}`, async () => {
+      const {facet} = await facets();
+      facet.terms = [term];
+      await facet.updateComplete;
 
-  test('a term added to a facet keeps its language prefix', async () => {
-    const facet = termsFacet(await facets());
-    // do not launch a search, we only look at the filter
-    facet._launchSearch = async () => {};
-    facet.infos = {
-      name: 'categories',
-      items: [{key: 'en:milks', name: 'Milks', count: 1, selected: false}],
-    } as unknown as SearchaliciousTermsFacet['infos'];
-    facet.terms = [oliveOils];
-    await facet.updateComplete;
+      const autocomplete = facet.shadowRoot!.querySelector(
+        'searchalicious-autocomplete'
+      ) as SearchaliciousAutocomplete;
+      autocomplete.onClick(autocomplete.options[0])();
 
-    const autocomplete = facet.shadowRoot!.querySelector(
-      'searchalicious-autocomplete'
-    ) as SearchaliciousAutocomplete;
-    autocomplete.onClick(autocomplete.options[0])();
+      assert.equal(facet.searchFilter(), filter);
+    });
 
-    assert.equal(facet.searchFilter(), 'categories:"en:olive-oils"');
-  });
+    test(`a suggestion of the search bar ${title}`, async () => {
+      window.fetch = (async () =>
+        new Response(JSON.stringify({options: [term]}))) as typeof window.fetch;
+      const {el, facet} = await facets();
+      const suggester = (await fixture(
+        html`<searchalicious-taxonomy-suggest
+          taxonomies=${term.taxonomy_name}
+        ></searchalicious-taxonomy-suggest>`
+      )) as SearchaliciousTaxonomySuggester;
+      suggester.searchCtl = {
+        langs: 'en',
+        relatedFacets: () => [el],
+      } as unknown as SearchaliciousSearchInterface;
 
-  test('a suggestion of the search bar keeps its language prefix', async () => {
-    const el = await facets();
-    const suggester = (await fixture(
-      html`<searchalicious-taxonomy-suggest
-        taxonomies="categories"
-      ></searchalicious-taxonomy-suggest>`
-    )) as SearchaliciousTaxonomySuggester;
-    suggester.searchCtl = {
-      langs: 'en',
-      relatedFacets: () => [el],
-    } as unknown as SearchaliciousSearchInterface;
+      const [suggestion] = await suggester.getSuggestions(term.input);
+      await suggester.selectSuggestion(suggestion);
 
-    const [suggestion] = await suggester.getSuggestions('olive');
-    await suggester.selectSuggestion(suggestion);
-
-    assert.equal(termsFacet(el).searchFilter(), 'categories:"en:olive-oils"');
-  });
+      assert.equal(facet.searchFilter(), filter);
+    });
+  }
 });

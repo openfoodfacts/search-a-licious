@@ -3,7 +3,11 @@ import {customElement, property, queryAssignedNodes} from 'lit/decorators.js';
 import {repeat} from 'lit/directives/repeat.js';
 import {DebounceMixin} from './mixins/debounce';
 import {SearchaliciousTermsMixin} from './mixins/suggestions-ctl';
-import {getTaxonomyName, unquoteTerm} from './utils/taxonomies';
+import {
+  getTaxonomyName,
+  removeLangFromTermId,
+  unquoteTerm,
+} from './utils/taxonomies';
 import {SearchActionMixin} from './mixins/search-action';
 import {FACET_TERM_OTHER} from './utils/constants';
 import {QueryOperator, SearchaliciousEvents} from './utils/enums';
@@ -98,7 +102,7 @@ export class SearchaliciousFacets
     if (!node) {
       return false;
     }
-    node.setTermSelected(true, term);
+    node.setTermSelected(true, node.termIdToValue(term));
     return true;
   }
 
@@ -187,6 +191,21 @@ export class SearchaliciousFacet extends LitElement {
    */
   get taxonomy(): string {
     return getTaxonomyName(this.name);
+  }
+
+  /**
+   * Get the value to filter on for a taxonomy entry
+   *
+   * Most fields store the full id, but some (eg. stores) have no language
+   * prefix: remove it if none of the values of the facet have one.
+   */
+  termIdToValue(termId: string): string {
+    const keys = (this.infos?.items ?? [])
+      .map((item) => item.key)
+      .filter((key) => key !== FACET_TERM_OTHER);
+    const isUnprefixed =
+      keys.length > 0 && keys.every((key) => removeLangFromTermId(key) === key);
+    return isUnprefixed ? removeLangFromTermId(termId) : termId;
   }
 
   setTermSelected(checked: boolean, name: string) {
@@ -387,8 +406,7 @@ export class SearchaliciousTermsFacet extends SearchActionMixin(
 
     const options = (this.terms || []).map((term) => {
       return {
-        // keep the language prefix: values are stored with it in the index
-        value: term.id,
+        value: this.termIdToValue(term.id),
         label: this.termLabel(term),
         id: term.id,
         input: term.input,

@@ -125,7 +125,7 @@ export class SearchaliciousTaxonomySuggester extends SearchaliciousTermsMixin(
       (result) => {
         // use the options of this very request
         return result.options.map((term) => ({
-          // keep the language prefix: values are stored with it in the index
+          // the facet removes the language prefix if its values have none
           value: term.id,
           label: this.termLabel(term),
           id: term.id,
