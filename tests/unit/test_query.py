@@ -524,3 +524,34 @@ def test_facet_shard_size_is_optional_per_field(default_config: IndexConfig):
         "terms": {"field": "brands", "shard_size": 100}
     }
     assert clauses["labels"].to_dict() == {"terms": {"field": "labels"}}
+
+
+@pytest.mark.parametrize("shard_size", [None, 100])
+def test_facet_shard_size_from_yaml_reaches_search_query(
+    tmp_path, monkeypatch, shard_size
+):
+    from app.config import loader
+    from app.query import build_elasticsearch_query_builder
+
+    source = Path("tests/unit/data/openfoodfacts_config.yml").read_text(
+        encoding="utf-8"
+    )
+    if shard_size is not None:
+        source = source.replace(
+            "        taxonomy_name: brands\n        bucket_agg: true",
+            f"        taxonomy_name: brands\n        bucket_agg: true\n        shard_size: {shard_size}",
+        )
+    path = tmp_path / "config.yml"
+    path.write_text(source, encoding="utf-8")
+    config = Config.from_yaml(path)
+    monkeypatch.setattr(loader, "_CONFIG", config)
+    index_config = config.indices["off"]
+    params = SearchParameters(q=None, langs=["en"], facets=["brands", "labels"])
+    query = build_search_query(
+        params, es_query_builder=build_elasticsearch_query_builder(index_config)
+    ).es_query.to_dict()
+    expected: dict[str, str | int] = {"field": "brands"}
+    if shard_size is not None:
+        expected["shard_size"] = shard_size
+    assert query["aggs"]["brands"]["terms"] == expected
+    assert query["aggs"]["labels"]["terms"] == {"field": "labels"}
