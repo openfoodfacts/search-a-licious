@@ -21,6 +21,7 @@ from app.query import (
     boost_phrases,
     build_completion_query,
     build_search_query,
+    create_aggregation_clauses,
     parse_query,
     resolve_unknown_operation,
 )
@@ -511,3 +512,15 @@ def test_build_chart_query_sort_script(
         params, es_query_builder=default_filter_query_builder
     )._dict_dump()["es_query"]
     assert "_script" in es_query["sort"][0]
+
+
+def test_facet_shard_size_is_optional_per_field(default_config: IndexConfig):
+    config = default_config.model_copy(deep=True)
+    config.fields["brands"] = type(config.fields["brands"]).model_validate(
+        {**config.fields["brands"].model_dump(), "shard_size": 100}
+    )
+    clauses = create_aggregation_clauses(config, ["brands", "labels"])
+    assert clauses["brands"].to_dict() == {
+        "terms": {"field": "brands", "shard_size": 100}
+    }
+    assert clauses["labels"].to_dict() == {"terms": {"field": "labels"}}

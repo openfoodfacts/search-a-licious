@@ -121,3 +121,14 @@ def test_bucket_agg_is_accepted_on_every_numeric_type(field_type):
 def test_bucket_agg_is_refused_on_text():
     with pytest.raises(ValueError, match="bucket_agg"):
         app.config.FieldConfig(type="text", bucket_agg=True)
+
+
+def test_shard_size_requires_bucket_aggregation():
+    with pytest.raises(ValueError, match="shard_size requires bucket_agg"):
+        app.config.FieldConfig(type="keyword", shard_size=100)
+
+
+@pytest.mark.parametrize("value", [0, -1])
+def test_shard_size_must_be_positive(value):
+    with pytest.raises(ValueError):
+        app.config.FieldConfig(type="keyword", bucket_agg=True, shard_size=value)
