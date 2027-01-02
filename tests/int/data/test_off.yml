@@ -28,6 +28,7 @@ indices:
         bucket_agg: true
       unique_scans_n:
         type: integer
+        bucket_agg: true
       nova_groups:
         type: keyword
         bucket_agg: true

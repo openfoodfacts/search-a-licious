@@ -63,6 +63,20 @@ class FacetInfo(BaseModel):
 
     count_error_margin: int | None = None
 
+    min: float | None = None
+    """For a numeric facet, the lowest value,
+    not taking into account the range selected on this facet"""
+
+    max: float | None = None
+    """For a numeric facet, the highest value,
+    not taking into account the range selected on this facet"""
+
+    selected_min: str | None = None
+    """For a numeric facet, the lower bound of the selected range (`*` if open)"""
+
+    selected_max: str | None = None
+    """For a numeric facet, the upper bound of the selected range (`*` if open)"""
+
 
 FacetsInfos = dict[str, FacetInfo]
 """Information about facets for a search result"""

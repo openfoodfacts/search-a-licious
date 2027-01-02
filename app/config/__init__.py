@@ -2,6 +2,7 @@ from .loader import get_config, set_global_config
 from .models import (
     ANALYZER_LANG_MAPPING,
     MAX_SYNONYMS_SETS_RULES,
+    RANGE_AGG_SUFFIX,
     BaseESIndexConfig,
     Config,
     ConfigGenerateJsonSchema,
@@ -28,6 +29,7 @@ __all__ = [
     "FieldType",
     "IndexConfig",
     "LoggingLevel",
+    "RANGE_AGG_SUFFIX",
     "MAX_SYNONYMS_SETS_RULES",
     "ScriptConfig",
     "ScriptType",

@@ -95,8 +95,10 @@ indices:
         taxonomy_name: ingredients
       unique_scans_n:
         type: integer
+        bucket_agg: true
       scans_n:
         type: integer
+        bucket_agg: true
       nutrition_grades:
         type: keyword
         bucket_agg: true
