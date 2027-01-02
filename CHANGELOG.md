@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.0](https://github.com/openfoodfacts/search-a-licious/compare/v2.1.1...v2.2.0) (2027-01-02)
+
+
+### Features
+
+* chart points carry requested fields ([#655](https://github.com/openfoodfacts/search-a-licious/issues/655)) ([88d5e5b](https://github.com/openfoodfacts/search-a-licious/commit/88d5e5bc5b288e3b361e8220de23f292b0fab76f))
+* **health:** expose the update daemon state on /metrics for Prometheus ([#656](https://github.com/openfoodfacts/search-a-licious/issues/656)) ([e52124f](https://github.com/openfoodfacts/search-a-licious/commit/e52124f7971cc71600e323ae3b8ffd6e27e7009c))
+* **search:** allow configuring facet shard size ([#703](https://github.com/openfoodfacts/search-a-licious/issues/703)) ([3c18fcb](https://github.com/openfoodfacts/search-a-licious/commit/3c18fcb63e0176abe7ea79c69d1dcdde6acbb4c4))
+
+
+### Bug Fixes
+
+* **autocomplete:** rank exact matches before higher-scoring prefixes ([#692](https://github.com/openfoodfacts/search-a-licious/issues/692)) ([a9b4c6d](https://github.com/openfoodfacts/search-a-licious/commit/a9b4c6d8924526094810f119efbd00b6e0d7ca9b))
+* **ci:** serialize gh-pages deployments in documentation workflow ([#672](https://github.com/openfoodfacts/search-a-licious/issues/672)) ([38a0b27](https://github.com/openfoodfacts/search-a-licious/commit/38a0b27bad615bbbb12db9f701e9c5ca158d7a19))
+* **docker:** export the metrics of all Elasticsearch nodes ([#642](https://github.com/openfoodfacts/search-a-licious/issues/642)) ([6263ff2](https://github.com/openfoodfacts/search-a-licious/commit/6263ff2a8f84a025d227def3f8a9c5626d4eaf64))
+* **docker:** limit the memory arenas of the API ([#644](https://github.com/openfoodfacts/search-a-licious/issues/644)) ([46e5a04](https://github.com/openfoodfacts/search-a-licious/commit/46e5a049fbc0d035878f184a737403a9ddca5b47))
+* **search:** return requested nested object fields ([#494](https://github.com/openfoodfacts/search-a-licious/issues/494)) ([094802e](https://github.com/openfoodfacts/search-a-licious/commit/094802e4ebf6ec41c1578244597a0296b9465a74))
+
 ## [2.1.1](https://github.com/openfoodfacts/search-a-licious/compare/v2.1.0...v2.1.1) (2026-12-04)
 
 
