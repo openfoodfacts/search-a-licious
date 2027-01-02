@@ -21,6 +21,7 @@ from app.query import (
     boost_phrases,
     build_completion_query,
     build_search_query,
+    create_aggregation_clauses,
     parse_query,
     resolve_unknown_operation,
 )
@@ -511,3 +512,46 @@ def test_build_chart_query_sort_script(
         params, es_query_builder=default_filter_query_builder
     )._dict_dump()["es_query"]
     assert "_script" in es_query["sort"][0]
+
+
+def test_facet_shard_size_is_optional_per_field(default_config: IndexConfig):
+    config = default_config.model_copy(deep=True)
+    config.fields["brands"] = type(config.fields["brands"]).model_validate(
+        {**config.fields["brands"].model_dump(), "shard_size": 100}
+    )
+    clauses = create_aggregation_clauses(config, ["brands", "labels"])
+    assert clauses["brands"].to_dict() == {
+        "terms": {"field": "brands", "shard_size": 100}
+    }
+    assert clauses["labels"].to_dict() == {"terms": {"field": "labels"}}
+
+
+@pytest.mark.parametrize("shard_size", [None, 100])
+def test_facet_shard_size_from_yaml_reaches_search_query(
+    tmp_path, monkeypatch, shard_size
+):
+    from app.config import loader
+    from app.query import build_elasticsearch_query_builder
+
+    source = Path("tests/unit/data/openfoodfacts_config.yml").read_text(
+        encoding="utf-8"
+    )
+    if shard_size is not None:
+        source = source.replace(
+            "        taxonomy_name: brands\n        bucket_agg: true",
+            f"        taxonomy_name: brands\n        bucket_agg: true\n        shard_size: {shard_size}",
+        )
+    path = tmp_path / "config.yml"
+    path.write_text(source, encoding="utf-8")
+    config = Config.from_yaml(path)
+    monkeypatch.setattr(loader, "_CONFIG", config)
+    index_config = config.indices["off"]
+    params = SearchParameters(q=None, langs=["en"], facets=["brands", "labels"])
+    query = build_search_query(
+        params, es_query_builder=build_elasticsearch_query_builder(index_config)
+    ).es_query.to_dict()
+    expected: dict[str, str | int] = {"field": "brands"}
+    if shard_size is not None:
+        expected["shard_size"] = shard_size
+    assert query["aggs"]["brands"]["terms"] == expected
+    assert query["aggs"]["labels"]["terms"] == {"field": "labels"}

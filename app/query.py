@@ -117,7 +117,12 @@ def create_aggregation_clauses(
             field = config.fields[field_name]
             if field.bucket_agg:
                 # TODO - aggregation might depend on agg type or field type
-                clauses[field.name] = A("terms", field=field.name)
+                if field.shard_size is None:
+                    clauses[field.name] = A("terms", field=field.name)
+                else:
+                    clauses[field.name] = A(
+                        "terms", field=field.name, shard_size=field.shard_size
+                    )
     return clauses
 
 
