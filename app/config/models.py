@@ -300,6 +300,21 @@ class FieldConfig(BaseModel):
             )
         ),
     ] = False
+    shard_size: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description=cd_(
+                """Optional number of candidate terms requested from each shard
+                for this field's bucket aggregation.
+
+                Larger values can improve count accuracy at the cost of more work.
+                When omitted, Elasticsearch chooses its default.
+                Only valid when `bucket_agg` is enabled.
+                """
+            ),
+        ),
+    ] = None
     taxonomy_name: Annotated[
         str | None,
         Field(
@@ -351,6 +366,12 @@ class FieldConfig(BaseModel):
             raise ValueError(
                 "bucket_agg should be provided for taxonomy or numeric type only"
             )
+        return self
+
+    @model_validator(mode="after")
+    def shard_size_requires_bucket_agg(self):
+        if self.shard_size is not None and not self.bucket_agg:
+            raise ValueError("shard_size requires bucket_agg")
         return self
 
     @model_validator(mode="after")
