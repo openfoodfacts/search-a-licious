@@ -3,7 +3,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app._import import MAX_LOGGED_ERRORS, _error_kind, run_items_import
+from app._import import (
+    DEFAULT_MAX_ERROR_RATIO,
+    MAX_LOGGED_ERRORS,
+    _error_kind,
+    run_items_import,
+)
+from tests.cli_utils import runner_invoke
 
 
 def _bulk_error(i: int, kind: str = "document_parsing_exception") -> dict:
@@ -116,3 +122,104 @@ def test_summary_of_an_import_without_error(default_config, caplog):
         assert _run_import([(0, 7, [])], default_config) == 0
     assert "Import of the file: 7 documents indexed, 0 errors" in caplog.text
     assert "Encountered" not in caplog.text
+
+
+def _run_full_import(results, default_config, **kwargs):
+    """Run a full import, and tell if the alias was moved to the new index.
+
+    :return: the number of errors, and whether the alias was moved
+    """
+    pool = MagicMock()
+    pool.return_value.__enter__.return_value = pool.return_value
+    pool.return_value.starmap.return_value = results
+    with (
+        patch("app._import.connection"),
+        patch("app._import.generate_index_object"),
+        patch("app._import.wait_index_health"),
+        patch("app._import.Pool", pool),
+        patch("app._import.import_parallel", side_effect=results),
+        patch("app._import.update_alias") as update_alias,
+    ):
+        num_errors = run_items_import(
+            Path("items.jsonl"),
+            len(results),
+            default_config,
+            skip_updates=True,
+            **kwargs,
+        )
+    return num_errors, update_alias.called
+
+
+def test_alias_is_moved_when_few_documents_failed(default_config):
+    # 5 of 105: under the 5% accepted
+    errors = [_bulk_error(i) for i in range(5)]
+    assert _run_full_import([(0, 100, errors)], default_config) == (5, True)
+
+
+def test_alias_is_not_moved_when_too_many_documents_failed(default_config, caplog):
+    # 25 of 125 documents (20%)
+    errors = [_bulk_error(i) for i in range(25)]
+    with caplog.at_level("INFO"):
+        result = _run_full_import([(0, 100, errors)], default_config)
+    assert result == (25, False)
+    assert "is NOT moved to the new index" in caplog.text
+    assert "25 of 125 documents failed (20.0%), more than the 5.0% accepted" in (
+        caplog.text
+    )
+
+
+def test_alias_is_moved_when_errors_are_accepted(default_config):
+    errors = [_bulk_error(i) for i in range(25)]
+    result = _run_full_import([(0, 100, errors)], default_config, max_error_ratio=0.5)
+    assert result == (25, True)
+
+
+def test_alias_is_moved_whatever_the_errors_with_a_ratio_of_one(default_config):
+    errors = [_bulk_error(i) for i in range(99)]
+    result = _run_full_import([(0, 1, errors)], default_config, max_error_ratio=1)
+    assert result == (99, True)
+
+
+def test_alias_is_moved_for_an_import_without_document(default_config):
+    # for example an index made only to hold the taxonomies
+    assert _run_full_import([(0, 0, [])], default_config) == (0, True)
+
+
+def test_alias_is_not_moved_when_every_document_failed(default_config):
+    errors = [_bulk_error(i) for i in range(3)]
+    assert _run_full_import([(0, 0, errors)], default_config) == (3, False)
+
+
+def test_alias_is_moved_when_every_document_failed_with_a_ratio_of_one(default_config):
+    errors = [_bulk_error(i) for i in range(3)]
+    result = _run_full_import([(0, 0, errors)], default_config, max_error_ratio=1)
+    assert result == (3, True)
+
+
+@pytest.mark.parametrize(
+    "args, expected_ratio",
+    [
+        ([], DEFAULT_MAX_ERROR_RATIO),
+        (["--max-error-ratio", "0.2"], 0.2),
+        (["--max-error-ratio", "1"], 1),
+    ],
+)
+def test_import_command_passes_the_max_error_ratio(tmp_path, args, expected_ratio):
+    data = tmp_path / "items.jsonl"
+    data.write_text("{}\n")
+    with (
+        patch("app.cli.main._get_index_config", return_value=("off", MagicMock())),
+        patch("app._import.run_items_import", return_value=0) as run_import,
+    ):
+        result = runner_invoke("import", str(data), *args)
+    assert result.exit_code == 0
+    assert run_import.call_args.kwargs["max_error_ratio"] == expected_ratio
+
+
+def test_import_command_refuses_a_max_error_ratio_above_one(tmp_path):
+    data = tmp_path / "items.jsonl"
+    data.write_text("{}\n")
+    with patch("app._import.run_items_import") as run_import:
+        result = runner_invoke("import", str(data), "--max-error-ratio", "2")
+    assert result.exit_code != 0
+    run_import.assert_not_called()
