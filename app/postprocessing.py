@@ -4,6 +4,7 @@ from elasticsearch_dsl.response import Response
 
 from app._types import JSONType
 from app.config import IndexConfig
+from app.taxonomy_es import get_best_name
 from app.utils import load_class_object_from_string
 
 
@@ -141,7 +142,7 @@ def process_taxonomy_completion_response(
 
     :param response: the response of Elasticsearch
     :param input: the text the user typed
-    :param langs: the languages asked, the first one gives the name
+    :param langs: the languages asked, by order of preference for the name
     :param size: the maximum number of options to return, no limit by default
     """
     output = {"took": response.took, "timed_out": response.timed_out}
@@ -149,7 +150,6 @@ def process_taxonomy_completion_response(
     # the same entry is found by the suggesters of several languages,
     # but an id is not unique across taxonomies
     seen = set()
-    lang = langs[0]
     for suggestion_id in dir(response.suggest):
         if not suggestion_id.startswith("taxonomy_suggest_"):
             continue
@@ -159,10 +159,12 @@ def process_taxonomy_completion_response(
                 if entry in seen:
                     continue
                 seen.add(entry)
+                names = option._source["name"].to_dict()
                 result = {
                     "id": option._source["id"],
                     "text": option.text,
-                    "name": getattr(option._source["name"], lang, ""),
+                    "name": get_best_name(names, option._source["id"], langs)
+                    or option.text,
                     "score": option._score,
                     "input": input,
                     "taxonomy_name": option._source["taxonomy_name"],

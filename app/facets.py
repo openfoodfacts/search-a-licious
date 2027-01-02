@@ -14,7 +14,7 @@ from ._types import (
     QueryAnalysis,
     SuccessSearchResponse,
 )
-from .taxonomy_es import get_taxonomy_names
+from .taxonomy_es import get_best_name, get_taxonomy_names
 from .utils import get_logger
 
 logger = get_logger(__name__)
@@ -71,14 +71,7 @@ def get_translations(
             else None
         )
         if names:
-            item_translation = names.get(lang, None)
-            # fold back to main language for item
-            if not item_translation:
-                main_lang = id.split(":", 1)[0]
-                item_translation = names.get(main_lang, None)
-            # fold back to english
-            if not item_translation:
-                item_translation = names.get("en", None)
+            item_translation = get_best_name(names, id, [lang])
         # eventually translate
         if item_translation:
             translations[(id, field_name)] = item_translation
