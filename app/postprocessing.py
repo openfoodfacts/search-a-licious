@@ -149,6 +149,8 @@ def process_taxonomy_completion_response(
     # the same entry is found by the suggesters of several languages,
     # but an id is not unique across taxonomies
     seen = set()
+    exact_matches = set()
+    query = input.casefold()
     lang = langs[0]
     for suggestion_id in dir(response.suggest):
         if not suggestion_id.startswith("taxonomy_suggest_"):
@@ -156,6 +158,9 @@ def process_taxonomy_completion_response(
         for suggestion in getattr(response.suggest, suggestion_id):
             for option in suggestion.options:
                 entry = (option._source["id"], option._source["taxonomy_name"])
+                # A later language can match exactly even if we already kept this entry.
+                if option.text.casefold() == query:
+                    exact_matches.add(entry)
                 if entry in seen:
                     continue
                 seen.add(entry)
@@ -168,7 +173,12 @@ def process_taxonomy_completion_response(
                     "taxonomy_name": option._source["taxonomy_name"],
                 }
                 options.append(result)
-    # highest score first
-    options = sorted(options, key=lambda option: option["score"], reverse=True)
+    options.sort(
+        key=lambda option: (
+            (option["id"], option["taxonomy_name"]) in exact_matches,
+            option["score"],
+        ),
+        reverse=True,
+    )
     output["options"] = options if size is None else options[:size]
     return output
