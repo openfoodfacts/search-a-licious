@@ -941,3 +941,49 @@ def test_run_items_import_counts_documents_that_fail(
     assert num_errors == 1
     assert "document_preparation_error" in caplog.text
     assert "'id': '002'" in caplog.text
+
+
+def test_get_new_updates_keeps_a_cursor_per_stream(default_config):
+    redis_client = MagicMock()
+    redis_client.xread.side_effect = [
+        [
+            ("stream_a", [("1629878400001-0", {"code": "1"})]),
+            ("stream_b", [("1629878400002-0", {"code": "2"})]),
+        ],
+        [("stream_b", [("1629878400003-0", {"code": "3"})])],
+        [],
+    ]
+    cursors: list[dict[str, str]] = []
+
+    def restart_requested() -> bool:
+        cursors.append(dict(redis_client.xread.call_args.kwargs["streams"]))
+        # ask to stop reading after the third read
+        return len(cursors) == 3
+
+    fetcher = MagicMock()
+    fetcher.fetch_document.return_value = FetcherResult(
+        status=FetcherStatus.FOUND, document={"code": "1"}
+    )
+    updates = list(
+        get_new_updates(
+            redis_client,
+            ["stream_a", "stream_b"],
+            id_field_names={"stream_a": "code", "stream_b": "code"},
+            document_fetchers={"stream_a": fetcher, "stream_b": fetcher},
+            min_ids={"stream_a": "1629878400000-0", "stream_b": "1629878400000-0"},
+            restart_requested=restart_requested,
+        )
+    )
+
+    assert [(stream, stream_id) for stream, _, stream_id, _ in updates] == [
+        ("stream_a", "1629878400001-0"),
+        ("stream_b", "1629878400002-0"),
+        ("stream_b", "1629878400003-0"),
+    ]
+    assert cursors == [
+        # the cursors after the events of each read were consumed
+        {"stream_a": "1629878400001-0", "stream_b": "1629878400002-0"},
+        {"stream_a": "1629878400001-0", "stream_b": "1629878400003-0"},
+        {"stream_a": "1629878400001-0", "stream_b": "1629878400003-0"},
+    ]
+    assert redis_client.xread.call_count == 3
