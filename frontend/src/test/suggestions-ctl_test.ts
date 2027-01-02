@@ -89,7 +89,7 @@ suite('taxonomy suggestions requests', () => {
     const suggestions = await promise;
     assert.isFalse(el.isTermsLoading);
     assert.equal(suggestions.length, 1);
-    assert.equal(suggestions[0].value, 'milk');
+    assert.equal(suggestions[0].value, 'en:milk');
     assert.equal(suggestions[0].id, 'en:milk');
     assert.equal(suggestions[0].input, 'mil');
   });

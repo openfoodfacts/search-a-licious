@@ -12,7 +12,6 @@ import {
   SuggestOption,
 } from './interfaces/suggestion-interfaces';
 import {SearchaliciousFacetsInterface} from './interfaces/facets-interfaces';
-import {removeLangFromTermId} from './utils/taxonomies';
 
 export class SearchaliciousSuggester extends LitElement {
   @property({attribute: false})
@@ -126,8 +125,8 @@ export class SearchaliciousTaxonomySuggester extends SearchaliciousTermsMixin(
       (result) => {
         // use the options of this very request
         return result.options.map((term) => ({
-          // we need to remove lang for some pseudo taxonomy fields don't have them…
-          value: removeLangFromTermId(term.id),
+          // the facet removes the language prefix if its values have none
+          value: term.id,
           label: this.termLabel(term),
           id: term.id,
           source: this,

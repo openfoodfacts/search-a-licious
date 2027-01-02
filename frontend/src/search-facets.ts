@@ -102,7 +102,7 @@ export class SearchaliciousFacets
     if (!node) {
       return false;
     }
-    node.setTermSelected(true, term);
+    node.setTermSelected(true, node.termIdToValue(term));
     return true;
   }
 
@@ -191,6 +191,35 @@ export class SearchaliciousFacet extends LitElement {
    */
   get taxonomy(): string {
     return getTaxonomyName(this.name);
+  }
+
+  /**
+   * Are the values of this field stored without a language prefix (eg. stores)?
+   */
+  private _isUnprefixed = false;
+
+  protected override willUpdate(changedProperties: PropertyValues): void {
+    super.willUpdate(changedProperties);
+    if (changedProperties.has('infos')) {
+      // only values with a count come from the index, others are the selected
+      // ones. Without any, keep what we know from previous results.
+      const keys = ((this.infos?.items ?? []) as FacetTerm[])
+        .filter((item) => item.count && item.key !== FACET_TERM_OTHER)
+        .map((item) => item.key);
+      if (keys.length) {
+        this._isUnprefixed = keys.every(
+          (key) => removeLangFromTermId(key) === key
+        );
+      }
+    }
+  }
+
+  /**
+   * Get the value to filter on for a taxonomy entry:
+   * the full id, or without its prefix if the values of the field have none
+   */
+  termIdToValue(termId: string): string {
+    return this._isUnprefixed ? removeLangFromTermId(termId) : termId;
   }
 
   setTermSelected(checked: boolean, name: string) {
@@ -391,7 +420,7 @@ export class SearchaliciousTermsFacet extends SearchActionMixin(
 
     const options = (this.terms || []).map((term) => {
       return {
-        value: removeLangFromTermId(term.id),
+        value: this.termIdToValue(term.id),
         label: this.termLabel(term),
         id: term.id,
         input: term.input,
