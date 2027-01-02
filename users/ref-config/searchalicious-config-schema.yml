@@ -167,6 +167,23 @@ $defs:
           Only valid for keyword, taxonomy or numeric field types.'
         title: Bucket Agg
         type: boolean
+      shard_size:
+        anyOf:
+        - exclusiveMinimum: 0
+          type: integer
+        - type: 'null'
+        default: null
+        description: 'Optional number of candidate terms requested from each shard
+
+          for this field''s bucket aggregation.
+
+
+          Larger values can improve count accuracy at the cost of more work.
+
+          When omitted, Elasticsearch chooses its default.
+
+          Only valid when `bucket_agg` is enabled.'
+        title: Shard Size
       taxonomy_name:
         anyOf:
         - type: string
